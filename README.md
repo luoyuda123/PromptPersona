@@ -13,17 +13,17 @@
 
 > Pure Python standard library + Tkinter. No account, no cloud sync, no telemetry. Your answers and API keys never leave your machine.
 
-**One session gives you three files:** `persona_system.txt` to paste into any chat, `persona.json` with stable `dim1…dim12` keys for scripts and diffing, and `config.json` holding your models and answers (git-ignored, never uploaded).
+**One session gives you three files:** `persona_system.txt` to paste into any chat, `persona.json` with stable `dim1…dim12` keys for scripts and diffing, and `config.json` holding your models and answers (git-ignored, never uploaded). Export them together as a single `.personapack` whenever you move machines.
 
-**Jump to:** [Download](#download) · [Why](#why-people-use-it) · [Who it's for](#who-its-for) · [How it compares](#how-it-compares) · [Screenshots](#screenshots) · [Quick start](#quick-start) · [Languages](#interface-languages) · [Models](#connect-a-model) · [Strategies](#execution-strategies) · [Output files](#generated-files) · [Privacy](#privacy--security) · [FAQ](#faq)
+**Jump to:** [Download](#download) · [Why](#why-people-use-it) · [Who it's for](#who-its-for) · [How it compares](#how-it-compares) · [Screenshots](#screenshots) · [Quick start](#quick-start) · [Languages](#interface-languages) · [Models](#connect-a-model) · [Strategies](#execution-strategies) · [Add-ons](#task-add-ons) · [Packs](#persona-packs--run-history) · [Output files](#generated-files) · [Privacy](#privacy--security) · [FAQ](#faq)
 
 ## Download
 
-**[⬇ PromptPersona.exe (Windows, single file, no Python needed)](https://github.com/luoyuda123/PromptPersona/releases/latest)** — built by GitHub Actions on every `v*` tag.
+**[⬇ PromptPersona.exe (Windows, single file, no Python needed)](https://github.com/luoyuda123/PromptPersona/releases/latest)** — built by GitHub Actions on every `v*` tag. Latest is **v1.1.0**.
 
 - Windows 10/11, 13 MB, unsigned. SmartScreen may warn on first run: *More info → Run anyway*.
-- SHA-256 of `v1.0.0`: `757EB005097840E124898A402ABC28AF2CDF682D173E2BBD1BC3E6316C6C5FA9`
-- **Portable zip instead?** [PromptPersona-1.0.0-windows-portable.zip](https://github.com/luoyuda123/PromptPersona/releases/download/v1.0.0/PromptPersona-1.0.0-windows-portable.zip) — same exe plus `LICENSE` and `README.md`, unpack anywhere and run (no installer, no registry writes). SHA-256: `D2CAC69DE713C1C3B9F4AF8C9A3A66B5481EABDECAF568801AAC33B39BD91673`
+- Every release publishes `SHA256SUMS.txt` covering both assets — verify with `Get-FileHash PromptPersona.exe -Algorithm SHA256` before running.
+- **Portable zip instead?** Each release also ships `PromptPersona-<version>-windows-portable.zip` — same exe plus `LICENSE` and `README.md`, unpack anywhere and run (no installer, no registry writes).
 - Prefer running from source? See [Quick start](#quick-start) — it needs nothing but Python.
 
 > If it saves you prompt-writing time, a ⭐ on the repo is the only way a small project like this gets found.
@@ -34,6 +34,9 @@
 - **Ten UI languages** — Simplified/Traditional Chinese, English, Japanese, Korean, French, Russian, Spanish, German, and Arabic with a real RTL layout (mirrored panels, reversed table columns)
 - **Bring your own models** — auto-discovery from a built-in OpenAI-compatible catalog, or add any endpoint manually; reorder, enable/disable, test the connection
 - **Three execution strategies** — poll (round-robin with a persisted cursor), parallel comparison (up to 8 concurrent calls), or single-model primary
+- **Measured runs** — each answer reports latency and tokens (`1.8s · 512 tok`), and every generation is appended to a local `history.jsonl` so you can compare providers with numbers
+- **Portable persona packs** — one `.personapack` file carries your answers, note and prompt to another machine; API keys are never inside
+- **Task add-ons** — coding, writing, analysis or teaching behaviour blocks appended to the prompt without rewriting it
 - **Private by design** — a separate `secret_note.json` for things you never want repeated, with an optional injection switch
 - **Zero dependencies** — nothing to `pip install` to run it; the standard library `urllib` talks to the models
 
@@ -136,14 +139,40 @@ API key  : leave empty
 
 All requests run on background threads — the UI never freezes, and failures surface as text instead of tracebacks.
 
+Each result carries its own numbers, so parallel mode doubles as a benchmark:
+
+```
+== DeepSeek Chat (deepseek-chat)  ·  1.8s  ·  512 tok
+== Qwen-Plus (qwen-plus)  ·  3.4s  ·  498 tok
+```
+
+## Task add-ons
+
+The same persona can behave differently for different jobs. Pick an add-on in the footer — it appends one short block to the prompt and is saved with your config:
+
+| Add-on | What it changes |
+| --- | --- |
+| General | Nothing — the plain persona prompt |
+| Coding | Runnable minimal implementation first, explicit assumptions, no silent exception swallowing |
+| Writing | Audience first, preserve the author's voice, say what you changed and why |
+| Analysis | Conclusion → evidence chain, label every number's scope and source, list counter-examples |
+| Teaching | One concept at a time, concrete examples, three self-test questions at the end |
+
+## Persona packs & run history
+
+- **Export / import** a `.personapack` file from the footer. It contains the 12 answers, the optional private note, the generated prompt and a schema version — never your models or API keys. Importing replaces the current answers, so a pack doubles as a backup.
+- **`history.jsonl`** gets one line per generation: timestamp, strategy, add-on, per-model latency, tokens and success flag. Capped at 200 records, local only, safe to delete.
+
 ## Generated files
 
 | File | Contents | Commit to git? |
 | --- | --- | --- |
-| `config.json` | language, strategy, models (including API keys), answers | **No** — already in `.gitignore` |
+| `config.json` | language, strategy, add-on, models (including API keys), answers | **No** — already in `.gitignore` |
 | `persona.json` | the persona with Chinese dimension keys | No — personal data |
 | `secret_note.json` | private note + whether to inject it | No |
 | `persona_system.txt` | the final system prompt | No |
+| `history.jsonl` | last 200 runs: latency, tokens, success per model | No |
+| `*.personapack` | exported pack you explicitly saved | No |
 
 When run from source these live in the project root; in a packaged exe they sit next to the executable (`storage.app_dir()` handles the difference). JSON is written atomically (temp file + `os.replace`), so a crash mid-write cannot corrupt your config.
 
@@ -172,7 +201,7 @@ Keys map to the 12 dimensions (`dim1` identity & background, `dim2` language & r
 │   ├── persona.py           # persona + system-prompt builder
 │   ├── providers.py         # OpenAI-compatible calls, 3 strategies
 │   └── storage.py           # atomic JSON/TXT storage with defaults
-├── tests/test_core.py       # 30 unit tests, incl. a local stub server
+├── tests/test_core.py       # 42 unit tests, incl. a local stub server
 ├── docs/                    # landing page + screenshots (GitHub Pages source)
 ├── 启动.bat / 运行测试.bat / 打包exe.bat
 ├── pyproject.toml           # tooling only (ruff); the app itself has no deps
@@ -191,10 +220,13 @@ Windows users can double-click `运行测试.bat`. The suite needs no display an
 
 - locale key parity, placeholder rendering, RTL detection
 - persona keeps only non-empty dimensions, uses Chinese labels, honours the note toggle
+- task add-ons append their block, unknown values fall back to general
+- pack round-trip keeps filled dimensions only and never carries credentials
 - catalog filtering, field validation, duplicate detection, reordering
 - config default merging, corrupted-JSON fallback, atomic writes
-- a local HTTP stub emulating OpenAI responses: success, HTTP error, non-JSON body
+- a local HTTP stub emulating OpenAI responses: success, HTTP error, non-JSON body, token usage
 - poll cursor advance, parallel result merging, primary-only selection
+- history append, 200-record cap, broken-line tolerance
 
 ### Add a locale
 
@@ -237,9 +269,10 @@ Pushing a `v*` tag makes `.github/workflows/build-exe.yml` build the exe on a Wi
 
 ## Roadmap
 
-- Model benchmark score (latency / cost / style) recorded per run
-- Optional cloud catalog sync and import/export of persona packs
-- More granular prompt templates (task-specific add-ons)
+- Pack merge and diff — show what changed between two `.personapack` files
+- A/B view — run the same answers with two add-ons side by side
+- Optional cloud catalog sync (off by default, keys stay local)
+- Export the system prompt as Markdown with a short usage header per client
 
 ## Contributing
 
@@ -255,3 +288,4 @@ Bug reports and pull requests are welcome — [CONTRIBUTING.md](CONTRIBUTING.md)
 
 PromptPersona 是一个完全本地的用户画像生成器：填 12 道题，得到稳定中文标签的 `persona.json` 与可直接粘贴的系统提示词。
 十种界面语言（含阿拉伯语 RTL）、OpenAI 兼容模型挂载、轮询/并行/单模型优先三种策略，纯标准库 + Tkinter，双击 `启动.bat` 即可运行。
+1.1 起，每次调用都会记录耗时与 token（本地 `history.jsonl`），画像可导出为单个 `.personapack` 文件，并可挂载编程/写作/分析/教学四种任务适配。

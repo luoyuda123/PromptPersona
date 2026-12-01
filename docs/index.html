@@ -99,8 +99,20 @@ footer a{color:var(--muted)}
         <p>Identity &amp; background, language &amp; region, communication style, domain expertise, interests, work rhythm, decision preferences, technical skill, format preferences, taboos, goals, free-form notes. Same questions every time, so profiles stay comparable across versions.</p>
       </div>
       <div class="card">
-        <h3>Three files you keep</h3>
-        <p><code>persona_system.txt</code> to paste anywhere, <code>persona.json</code> with stable keys for scripts, <code>config.json</code> for your models and answers. All local.</p>
+        <h3>Files you keep</h3>
+        <p><code>persona_system.txt</code> to paste anywhere, <code>persona.json</code> with stable keys for scripts, <code>config.json</code> for your models and answers. All local — plus <code>history.jsonl</code> recording how fast and how expensive each run was.</p>
+      </div>
+      <div class="card">
+        <h3>Runs you can measure</h3>
+        <p>Every model call reports wall-clock latency and token usage (when the provider returns <code>usage</code>), summed per run and appended to a local <code>history.jsonl</code>. Compare providers with numbers instead of vibes.</p>
+      </div>
+      <div class="card">
+        <h3>Portable persona packs</h3>
+        <p>Export a single <code>.personapack</code> file — answers, private note and the generated prompt — and import it on another machine. Notes are opt-in, and model credentials are never included.</p>
+      </div>
+      <div class="card">
+        <h3>Task add-ons</h3>
+        <p>Append a short behaviour block for coding, writing, analysis or teaching, so the same persona answers differently for different jobs without rewriting the prompt.</p>
       </div>
       <div class="card">
         <h3>Any OpenAI-compatible model</h3>
@@ -126,7 +138,8 @@ footer a{color:var(--muted)}
     <ol class="steps">
       <li><b>Answer the interview</b><span>Twelve short questions, each skippable. Empty answers are omitted, never stored as blanks.</span></li>
       <li><b>Pick a model and strategy</b><span>Built-in catalog or a manual base URL. Requests run on background threads, so the window never freezes.</span></li>
-      <li><b>Generate and paste</b><span>You get a system prompt tuned to one of three strategies, plus the JSON profile behind it.</span></li>
+      <li><b>Generate and paste</b><span>You get a system prompt tuned to one of three strategies, the JSON profile behind it, and a local record of how long the call took and how many tokens it burned.</span></li>
+      <li><b>Carry it with you</b><span>Export a single <code>.personapack</code> file and import it on another machine. Answers, note and prompt inside; API keys never.</span></li>
     </ol>
   </section>
 
@@ -162,12 +175,14 @@ python main.py          # Windows shortcut: 启动.bat</code></pre>
     <details><summary>Does it send my answers anywhere?</summary>
       <p>No. Answers and API keys are written to <code>config.json</code> next to the app. The only network call is the one you trigger against your own model endpoint.</p></details>
     <details><summary>Why is the exe unsigned?</summary>
-      <p>Code-signing certificates cost money and this is a free MIT project. The build comes from GitHub Actions; the SHA-256 of each release is published in the README so you can verify the file yourself.</p>
+      <p>Code-signing certificates cost money and this is a free MIT project. The build comes from GitHub Actions, and every release ships a <code>SHA256SUMS.txt</code> covering the exe and the portable zip.</p>
     </details>
     <details><summary>Can I use it without any API key?</summary>
       <p>Yes, with a local model. Point the base URL at Ollama, LM Studio or vLLM and leave the key empty.</p></details>
     <details><summary>Is there a Mac or Linux build?</summary>
       <p>The source runs anywhere Python 3.9+ and Tkinter exist (<code>python main.py</code>). Only Windows ships a prebuilt exe today.</p></details>
+    <details><summary>What's in a persona pack?</summary>
+      <p>A JSON file with a <code>kind</code> marker, the 12 answers that were filled in, your private note if you chose to include it, the generated system prompt, and a schema version. Importing replaces the current answers, so it doubles as a backup. Model entries and API keys are never exported.</p></details>
     <details><summary>What exactly are the 12 dimensions?</summary>
       <p>Identity &amp; background, language &amp; region, communication style, domain expertise, interests, work rhythm, decision preferences, technical skill, format preferences, taboos, goals, and free-form notes. Keys are <code>dim1</code>…<code>dim12</code> in <code>persona.json</code>.</p></details>
   </section>
@@ -183,7 +198,7 @@ python main.py          # Windows shortcut: 启动.bat</code></pre>
 <footer>
   <div class="wrap">
     <p style="margin:0 0 8px">PromptPersona · MIT licensed · built with Python and Tkinter · <a href="https://github.com/luoyuda123/PromptPersona">source</a> · <a href="https://github.com/luoyuda123/PromptPersona/releases/latest">releases</a> · <a href="https://github.com/luoyuda123/PromptPersona/issues">issues</a></p>
-    <p style="margin:0" lang="zh">中文简介：答完 12 个问题，生成一份可反复使用的 AI 人设与系统提示词；纯本地、零第三方依赖、支持 10 种界面语言（含阿拉伯语 RTL）。</p>
+    <p style="margin:0" lang="zh">中文简介：答完 12 个问题，生成一份可反复使用的 AI 人设与系统提示词；纯本地、零第三方依赖、支持 10 种界面语言（含阿拉伯语 RTL）。1.1 起记录每次调用的耗时与 token，画像可导出为单个 .personapack 文件，并支持编程/写作/分析/教学任务适配。</p>
   </div>
 </footer>
 </body>

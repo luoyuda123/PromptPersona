@@ -2,16 +2,23 @@
 
 Semantic versioning: major = behaviour change, minor = new features, patch = fixes only.
 
-## Unreleased
+## 1.1.0 (2026-12-01)
 
-Repository and release engineering only — the app behaviour is unchanged from `1.0.0`.
+### Added
 
-- Added a static landing page under `docs/` (GitHub Pages), plus Open Graph / Twitter card metadata
-- `build-exe.yml` now publishes a GitHub Release on `v*` tags and writes `SHA256SUMS.txt` next to the exe; it also builds the portable zip
-- Added `SECURITY.md` (private advisories), `CONTRIBUTING.md`, issue forms, a PR template and monthly Dependabot updates for GitHub Actions
-- Added `pyproject.toml` (ruff, import sorting) and a lint job in CI
+- **Run metering** — every model call now returns wall-clock latency and token usage, shown in the result window (`== name (model) · 1.8s · 512 tok`) and summed into one line in the status bar
+- **Local run history** — each generation appends a record to `history.jsonl` (timestamp, strategy, add-on, per-model latency and tokens), capped at the last 200 runs and never uploaded
+- **Portable persona packs** — export answers, private note and the generated prompt into one `.personapack` file, import it back on any machine; model credentials are never included in the pack
+- **Task add-ons** — a compact behaviour block appended to the system prompt for coding, writing, analysis or teaching; `general` leaves the prompt unchanged
+- Twelve new unit tests for token parsing, pack round-trip, history capping and add-on blocks (42 total)
+
+### Repository and release engineering
+
+- Static landing page under `docs/` (GitHub Pages), plus Open Graph / Twitter card metadata
+- `build-exe.yml` publishes a GitHub Release on `v*` tags and writes `SHA256SUMS.txt`
+- `SECURITY.md`, `CONTRIBUTING.md`, issue forms, a PR template and monthly Dependabot updates for GitHub Actions
+- `pyproject.toml` (ruff, import sorting) and a lint job in CI
 - Repository metadata: 18 topics, English description, Discussions enabled
-- Removed internal design drafts from the public history working tree
 
 ## 1.0.0 (2026-11-25)
 
