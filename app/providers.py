@@ -7,11 +7,17 @@ from __future__ import annotations
 
 import json
 import socket
+import time
 import urllib.error
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 
 TIMEOUT = 45
+
+
+def _ms(started: float) -> int:
+    """把 perf_counter 起点换算成毫秒，用于记录每个模型的响应耗时。"""
+    return int(round((time.perf_counter() - started) * 1000))
 
 
 def _endpoint(base_url: str) -> str:
@@ -22,7 +28,8 @@ def _endpoint(base_url: str) -> str:
 
 
 def chat(entry: dict, messages: list, timeout: int = TIMEOUT, max_tokens: int = None) -> dict:
-    """发一次 chat/completions 请求，返回 {ok, text} 或 {ok: False, error}。"""
+    """发一次 chat/completions 请求，返回 {ok, text, elapsed_ms, tokens} 或 {ok: False, error, elapsed_ms}。"""
+    started = time.perf_counter()
     payload = {
         "model": entry.get("model", ""),
         "messages": messages,
@@ -61,26 +68,42 @@ def chat(entry: dict, messages: list, timeout: int = TIMEOUT, max_tokens: int = 
                     detail = parsed["message"]
         except (ValueError, OSError):
             pass
-        return {"ok": False, "error": "HTTP %s: %s" % (error.code, str(detail)[:400])}
+        return {"ok": False, "error": "HTTP %s: %s" % (error.code, str(detail)[:400]), "elapsed_ms": _ms(started)}
     except (socket.timeout, TimeoutError):
-        return {"ok": False, "error": "超时（%ss）" % timeout}
+        return {"ok": False, "error": "超时（%ss）" % timeout, "elapsed_ms": _ms(started)}
     except urllib.error.URLError as error:
-        return {"ok": False, "error": "无法连接：%s" % (error.reason,)}
+        return {"ok": False, "error": "无法连接：%s" % (error.reason,), "elapsed_ms": _ms(started)}
     except (ValueError, OSError) as error:
-        return {"ok": False, "error": "请求失败：%s" % (error,)}
+        return {"ok": False, "error": "请求失败：%s" % (error,), "elapsed_ms": _ms(started)}
     except Exception as error:  # 兜底，绝不让界面崩溃
-        return {"ok": False, "error": "未知错误：%s" % (error,)}
+        return {"ok": False, "error": "未知错误：%s" % (error,), "elapsed_ms": _ms(started)}
 
+    elapsed_ms = _ms(started)
     try:
         parsed = json.loads(body)
         text = parsed["choices"][0]["message"]["content"]
     except (ValueError, KeyError, IndexError, TypeError):
-        return {"ok": False, "error": "响应格式不是 OpenAI 兼容结构：%s" % body[:300]}
+        return {"ok": False, "error": "响应格式不是 OpenAI 兼容结构：%s" % body[:300], "elapsed_ms": elapsed_ms}
 
     if isinstance(text, list):
         # 部分供应商返回分段内容数组
         text = "".join(str(part.get("text", "")) if isinstance(part, dict) else str(part) for part in text)
-    return {"ok": True, "text": str(text).strip()}
+    return {"ok": True, "text": str(text).strip(), "tokens": _usage(parsed), "elapsed_ms": elapsed_ms}
+
+
+def _usage(parsed) -> dict:
+    """从响应里取 token 用量；供应商不返回 usage 时给空字典。"""
+    usage = parsed.get("usage") if isinstance(parsed, dict) else None
+    if not isinstance(usage, dict):
+        return {}
+    tokens = {}
+    for key in ("prompt_tokens", "completion_tokens", "total_tokens"):
+        value = usage.get(key)
+        if isinstance(value, int) and value >= 0:
+            tokens[key] = value
+    if "total_tokens" not in tokens and ("prompt_tokens" in tokens or "completion_tokens" in tokens):
+        tokens["total_tokens"] = tokens.get("prompt_tokens", 0) + tokens.get("completion_tokens", 0)
+    return tokens
 
 
 def test_connection(entry: dict, timeout: int = 20) -> dict:
@@ -96,6 +119,14 @@ def _one(entry: dict, messages: list) -> dict:
     result = chat(entry, messages)
     result.update({"name": entry.get("name") or entry.get("model"), "model": entry.get("model")})
     return result
+
+
+def summarize(results: list) -> dict:
+    """把一轮结果压成一行统计：成功数、失败数、总耗时、总 token。"""
+    ok = [item for item in results if item.get("ok")]
+    total_ms = sum(int(item.get("elapsed_ms") or 0) for item in results)
+    tokens = sum(int((item.get("tokens") or {}).get("total_tokens") or 0) for item in results)
+    return {"ok": len(ok), "failed": len(results) - len(ok), "total_ms": total_ms, "tokens": tokens}
 
 
 def run(messages: list, entries: list, strategy: str, rotate_index: int = 0) -> tuple:

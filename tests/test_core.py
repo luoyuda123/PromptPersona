@@ -80,6 +80,54 @@ class PersonaTest(unittest.TestCase):
         self.assertTrue(payload["include_in_prompt"])
 
 
+class PersonaAddonTest(unittest.TestCase):
+    def test_general_addon_adds_nothing(self):
+        prompt = persona.build_system_prompt(persona.build_persona({"dim1": "广州"}, "zh"), addon="general")
+        self.assertNotIn("【任务适配", prompt)
+
+    def test_coding_addon_block_is_appended(self):
+        prompt = persona.build_system_prompt(persona.build_persona({"dim1": "广州"}, "zh"), addon="coding")
+        self.assertIn("【任务适配：编程协作】", prompt)
+        self.assertIn("最小实现", prompt)
+
+    def test_unknown_addon_falls_back_to_general(self):
+        prompt = persona.build_system_prompt(persona.build_persona({"dim1": "广州"}, "zh"), addon="nope")
+        self.assertNotIn("【任务适配", prompt)
+        self.assertTrue(prompt.endswith("\n"))
+
+
+class PersonaPackTest(unittest.TestCase):
+    def answers(self):
+        return {"dim1": "广州 产品运营", "dim3": "先结论后步骤", "dim5": ""}
+
+    def test_pack_roundtrip_keeps_only_filled_dimensions(self):
+        data = persona.build_persona(self.answers(), "zh")
+        prompt = persona.build_system_prompt(data, "私密备注", True)
+        pack = persona.build_pack(data, self.answers(), "私密备注", True, prompt)
+        loaded = persona.parse_pack(json.loads(json.dumps(pack, ensure_ascii=False)))
+        self.assertEqual(loaded["answers"], {"dim1": "广州 产品运营", "dim3": "先结论后步骤"})
+        self.assertEqual(loaded["note"], "私密备注")
+        self.assertTrue(loaded["include_note"])
+
+    def test_pack_has_no_model_or_key_fields(self):
+        pack = persona.build_pack(persona.build_persona({}, "en"), {}, "", True, "")
+        text = json.dumps(pack, ensure_ascii=False)
+        self.assertNotIn("api_key", text)
+        self.assertNotIn("base_url", text)
+        self.assertEqual(pack["kind"], persona.PACK_KIND)
+
+    def test_invalid_pack_rejected(self):
+        for payload, reason in (
+            ({}, "pack_kind"),
+            ({"kind": "other"}, "pack_kind"),
+            ({"kind": persona.PACK_KIND, "answers": []}, "pack_answers"),
+            ({"kind": persona.PACK_KIND, "answers": {}}, "pack_empty"),
+        ):
+            with self.assertRaises(ValueError) as caught:
+                persona.parse_pack(payload)
+            self.assertEqual(str(caught.exception), reason)
+
+
 class ModelsTest(unittest.TestCase):
     def test_catalog_matches_language(self):
         fr = models.catalog_for("fr")
@@ -154,6 +202,24 @@ class StorageTest(unittest.TestCase):
         storage.save_text("p.txt", "系统提示词")
         self.assertEqual(storage.read_text("p.txt"), "系统提示词")
 
+    def test_history_appends_and_caps(self):
+        for index in range(5):
+            storage.append_history({"n": index}, limit=3)
+        records = storage.load_history(limit=10)
+        self.assertEqual([item["n"] for item in records], [2, 3, 4])
+
+    def test_history_skips_broken_lines(self):
+        storage.save_text(storage.HISTORY_FILE, '{"n": 1}\nnot json\n{"n": 2}\n')
+        records = storage.load_history()
+        self.assertEqual([item["n"] for item in records], [1, 2])
+
+    def test_history_missing_returns_empty(self):
+        self.assertEqual(storage.load_history(), [])
+
+    def test_addon_default_merges_from_old_config(self):
+        storage.save_config({"lang": "en"})
+        self.assertEqual(storage.load_config()["addon"], "general")
+
 
 class ProviderTest(unittest.TestCase):
     def test_endpoint_join(self):
@@ -179,6 +245,15 @@ class ProviderTest(unittest.TestCase):
         results, index = providers.run([{"role": "user", "content": "hi"}], [], "poll", 5)
         self.assertEqual(results, [])
         self.assertEqual(index, 5)
+
+    def test_usage_parsing(self):
+        self.assertEqual(providers._usage({}), {})
+        self.assertEqual(providers._usage({"usage": None}), {})
+        self.assertEqual(providers._usage({"usage": {"total_tokens": 5}}), {"total_tokens": 5})
+        self.assertEqual(
+            providers._usage({"usage": {"prompt_tokens": 3, "completion_tokens": 4}}),
+            {"prompt_tokens": 3, "completion_tokens": 4, "total_tokens": 7},
+        )
 
 
 class ProviderStubServerTest(unittest.TestCase):
@@ -212,7 +287,10 @@ class ProviderStubServerTest(unittest.TestCase):
                     return
 
                 body = json.dumps(
-                    {"choices": [{"message": {"content": "reply from " + model}}]}
+                    {
+                        "choices": [{"message": {"content": "reply from " + model}}],
+                        "usage": {"prompt_tokens": 11, "completion_tokens": 7, "total_tokens": 18},
+                    }
                 ).encode("utf-8")
                 self.send_response(200)
                 self.send_header("Content-Type", "application/json")
@@ -247,6 +325,9 @@ class ProviderStubServerTest(unittest.TestCase):
         result = providers.chat(self.entry("ok-1"), self.messages(), timeout=5)
         self.assertTrue(result["ok"], result)
         self.assertEqual(result["text"], "reply from ok-1")
+        self.assertEqual(result["tokens"]["total_tokens"], 18)
+        self.assertIsInstance(result["elapsed_ms"], int)
+        self.assertGreaterEqual(result["elapsed_ms"], 0)
 
     def test_chat_http_error_detail(self):
         result = providers.chat(self.entry("boom"), self.messages(), timeout=5)
@@ -275,6 +356,17 @@ class ProviderStubServerTest(unittest.TestCase):
         ok = [item for item in results if item["ok"]]
         self.assertEqual(len(ok), 2)
         self.assertTrue(any("bad model" in item.get("error", "") for item in results if not item["ok"]))
+
+    def test_summarize_counts_failures_and_tokens(self):
+        results = [
+            {"ok": True, "elapsed_ms": 1200, "tokens": {"total_tokens": 18}},
+            {"ok": False, "elapsed_ms": 300, "error": "x"},
+        ]
+        stats = providers.summarize(results)
+        self.assertEqual(stats["ok"], 1)
+        self.assertEqual(stats["failed"], 1)
+        self.assertEqual(stats["total_ms"], 1500)
+        self.assertEqual(stats["tokens"], 18)
 
     def test_primary_strategy_uses_first_entry(self):
         entries = [self.entry("ok-1"), self.entry("boom")]

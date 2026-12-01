@@ -12,6 +12,7 @@
 
 from __future__ import annotations
 
+import datetime
 import os
 import queue
 import subprocess
@@ -19,9 +20,9 @@ import sys
 import threading
 import tkinter as tk
 import tkinter.font as tkfont
-from tkinter import messagebox, ttk
+from tkinter import filedialog, messagebox, ttk
 
-from . import i18n, models, persona, providers, storage
+from . import __version__, i18n, models, persona, providers, storage
 
 FONT_BY_LANG = {
     "zh": "Microsoft YaHei UI",
@@ -47,6 +48,9 @@ class App(tk.Tk):
         self.rotate_index = int(self.config_data.get("rotate_index") or 0)
         self.note = str(self.config_data.get("note") or "")
         self.include_note = bool(self.config_data.get("include_note", True))
+        self.addon = str(self.config_data.get("addon") or "general")
+        if self.addon not in persona.ADDONS:
+            self.addon = "general"
 
         answers = self.config_data.get("answers") or {}
         self.answers = {key: str(answers.get(key, "") or "") for key in i18n.DIM_KEYS}
@@ -57,9 +61,9 @@ class App(tk.Tk):
         self.prompt_text = ""
         self.status_var = tk.StringVar(value="")
 
-        self.title("PromptPersona")
-        self.geometry("1160x780")
-        self.minsize(1000, 700)
+        self.title("PromptPersona " + __version__)
+        self.geometry("1160x840")
+        self.minsize(1000, 780)
         self.protocol("WM_DELETE_WINDOW", self.on_close)
         self._setup_style()
 
@@ -308,6 +312,22 @@ class App(tk.Tk):
     def _build_footer(self, parent):
         ttk.Separator(parent, orient="horizontal").pack(fill="x", pady=(0, 10))
 
+        start_side = "right" if self.rtl() else "left"
+        end_side = "left" if self.rtl() else "right"
+
+        tools = ttk.Frame(parent)
+        tools.pack(fill="x", pady=(0, 8))
+        ttk.Label(tools, text=self.tr("addon") + "：", style="Muted.TLabel").pack(side=start_side)
+        self.addon_combo = ttk.Combobox(
+            tools, state="readonly", width=16,
+            values=[self.tr("addon_" + key) for key in persona.ADDONS],
+        )
+        self.addon_combo.set(self.tr("addon_" + self.addon))
+        self.addon_combo.pack(side=start_side, padx=(0, 14))
+        self.addon_combo.bind("<<ComboboxSelected>>", self._on_addon_change)
+        ttk.Button(tools, text=self.tr("import_pack"), command=self.import_pack).pack(side=end_side, padx=(6, 0))
+        ttk.Button(tools, text=self.tr("export_pack"), command=self.export_pack).pack(side=end_side, padx=(6, 0))
+
         note_head = ttk.Frame(parent)
         note_head.pack(fill="x")
         ttk.Label(note_head, text=self.tr("note"), style="Section.TLabel").pack(
@@ -323,7 +343,7 @@ class App(tk.Tk):
         )
 
         self.note_text = tk.Text(
-            parent, height=3, wrap="word", relief="solid", borderwidth=1,
+            parent, height=2, wrap="word", relief="solid", borderwidth=1,
             highlightthickness=1, highlightbackground="#d8dde8", highlightcolor="#2f6feb",
             font=self._font_tuple(10),
         )
@@ -415,7 +435,7 @@ class App(tk.Tk):
         self.build_ui()
 
     def show_about(self):
-        messagebox.showinfo(self.tr("about"), self.tr("about_body"))
+        messagebox.showinfo(self.tr("about"), self.tr("about_body") + "\n\nv" + __version__)
 
     # ------------------------------------------------------------------ 问卷
 
@@ -648,7 +668,7 @@ class App(tk.Tk):
         persona_data = persona.build_persona(self.answers, self.lang)
         storage.save_json(storage.PERSONA_FILE, persona_data)
         storage.save_json(storage.SECRET_FILE, persona.build_secret_note(self.note, self.include_note))
-        self.prompt_text = persona.build_system_prompt(persona_data, self.note, self.include_note)
+        self.prompt_text = persona.build_system_prompt(persona_data, self.note, self.include_note, self.addon)
         storage.save_text(storage.PROMPT_FILE, self.prompt_text)
 
         active = models.enabled(self.entries)
@@ -664,10 +684,77 @@ class App(tk.Tk):
         if not self.prompt_text:
             self._collect_form()
             persona_data = persona.build_persona(self.answers, self.lang)
-            self.prompt_text = persona.build_system_prompt(persona_data, self.note, self.include_note)
+            self.prompt_text = persona.build_system_prompt(persona_data, self.note, self.include_note, self.addon)
         self.clipboard_clear()
         self.clipboard_append(self.prompt_text)
         self.status_var.set(self.tr("copy") + " ✓")
+
+    # ------------------------------------------------------------------ 任务适配 / 画像包
+
+    def _on_addon_change(self, event=None):
+        index = self.addon_combo.current()
+        if 0 <= index < len(persona.ADDONS):
+            self.addon = persona.ADDONS[index]
+        self.prompt_text = ""
+        self.config_data["addon"] = self.addon
+        self._persist()
+
+    def _current_prompt(self):
+        self._collect_form()
+        persona_data = persona.build_persona(self.answers, self.lang)
+        return persona_data, persona.build_system_prompt(persona_data, self.note, self.include_note, self.addon)
+
+    def export_pack(self):
+        self._collect_form()
+        if not any(value.strip() for value in self.answers.values()):
+            messagebox.showwarning(self.tr("profile"), self.tr("no_answer"))
+            return
+        if self.note.strip() and not messagebox.askyesno(self.tr("export_pack"), self.tr("pack_note_warn")):
+            return
+
+        persona_data, prompt = self._current_prompt()
+        pack = persona.build_pack(persona_data, self.answers, self.note, self.include_note, prompt)
+        default_name = "persona-%s.personapack" % datetime.datetime.now().strftime("%Y%m%d-%H%M")
+        path = filedialog.asksaveasfilename(
+            parent=self,
+            title=self.tr("export_pack"),
+            defaultextension=".personapack",
+            initialfile=default_name,
+            filetypes=[(self.tr("pack_filter"), "*.personapack"), ("JSON", "*.json")],
+        )
+        if not path:
+            return
+        try:
+            storage.save_json_at(path, pack)
+        except (OSError, TypeError) as error:
+            messagebox.showwarning(self.tr("err"), str(error))
+            return
+        self.status_var.set(self.tr("pack_saved", path=os.path.basename(path)))
+
+    def import_pack(self):
+        path = filedialog.askopenfilename(
+            parent=self,
+            title=self.tr("import_pack"),
+            filetypes=[(self.tr("pack_filter"), "*.personapack"), ("JSON", "*.json"), ("*", "*")],
+        )
+        if not path:
+            return
+        try:
+            payload = persona.parse_pack(storage.load_json_at(path))
+        except (OSError, ValueError):
+            messagebox.showwarning(self.tr("import_pack"), self.tr("pack_invalid"))
+            return
+
+        self.answers = {key: payload["answers"].get(key, "") for key in i18n.DIM_KEYS}
+        self.note = payload["note"]
+        self.include_note = payload["include_note"]
+        self.prompt_text = ""
+        self._load_question()
+        self.note_text.delete("1.0", "end")
+        self.note_text.insert("1.0", self.note, "body")
+        self.include_var.set(self.include_note)
+        self._persist()
+        self.status_var.set(self.tr("pack_loaded", n=len(payload["answers"])))
 
     def open_folder(self):
         directory = storage.app_dir()
@@ -691,6 +778,7 @@ class App(tk.Tk):
             "rotate_index": self.rotate_index,
             "note": self.note,
             "include_note": self.include_note,
+            "addon": self.addon,
             "answers": self.answers,
         })
         try:
@@ -756,6 +844,12 @@ class ResultWindow(tk.Toplevel):
         self.output_text.insert("1.0", app.tr("running") if active else app.tr("no_models"), "body")
         self.output_text.configure(state="disabled")
 
+        output_actions = ttk.Frame(output_tab)
+        output_actions.pack(fill="x", pady=(8, 0))
+        ttk.Button(output_actions, text=app.tr("history"), command=self._show_history).pack(
+            side="right" if app.rtl() else "left"
+        )
+
         if active:
             self.after(120, self._start)
 
@@ -763,6 +857,29 @@ class ResultWindow(tk.Toplevel):
         self.app.clipboard_clear()
         self.app.clipboard_append(self.prompt)
         self.app.status_var.set(self.app.tr("copy") + " ✓")
+
+    def _show_history(self):
+        """把最近 15 轮记录摊成可读文本：谁快、谁贵、谁挂了。"""
+        records = storage.load_history(15)
+        if not records:
+            messagebox.showinfo(self.app.tr("history"), self.app.tr("history_empty"))
+            return
+        lines = []
+        for item in records:
+            models = item.get("models") or []
+            ok = sum(1 for entry in models if entry.get("ok"))
+            lines.append("%s  %s · %s · %d/%d ok · %.1fs · %d tok" % (
+                item.get("at", ""), item.get("strategy", ""), item.get("addon", ""),
+                ok, len(models), int(item.get("total_ms") or 0) / 1000.0, int(item.get("tokens") or 0),
+            ))
+            for entry in models:
+                lines.append("    %s %s  %.1fs  %d tok" % (
+                    "✓" if entry.get("ok") else "✗",
+                    entry.get("name") or entry.get("model") or "",
+                    int(entry.get("elapsed_ms") or 0) / 1000.0,
+                    int(entry.get("tokens") or 0),
+                ))
+        messagebox.showinfo(self.app.tr("history"), "\n".join(lines))
 
     def _start(self):
         messages = [
@@ -791,7 +908,7 @@ class ResultWindow(tk.Toplevel):
 
         lines = []
         for item in results:
-            header = "== %s (%s) ==" % (item.get("name"), item.get("model"))
+            header = self._header(item)
             body = item.get("text") if item.get("ok") else "✗ " + str(item.get("error"))
             lines.append(header + "\n" + str(body).strip())
         if not lines:
@@ -801,4 +918,49 @@ class ResultWindow(tk.Toplevel):
         self.output_text.delete("1.0", "end")
         self.output_text.insert("1.0", "\n\n".join(lines), "body")
         self.output_text.configure(state="disabled")
-        self.app.status_var.set(self.app.tr("done"))
+
+        stats = providers.summarize(results)
+        summary = "%s · %d/%d ok · %.1fs" % (
+            self.app.tr("done"), stats["ok"], len(results), stats["total_ms"] / 1000.0,
+        )
+        if stats["tokens"]:
+            summary += " · %d tok" % stats["tokens"]
+        self.app.status_var.set(summary)
+        self._record(results, stats)
+
+    def _header(self, item):
+        """每个模型的小标题带上耗时与 token，方便横向比较谁快谁贵。"""
+        bits = []
+        elapsed = item.get("elapsed_ms")
+        if isinstance(elapsed, int) and elapsed >= 0:
+            bits.append("%.1fs" % (elapsed / 1000.0))
+        tokens = (item.get("tokens") or {}).get("total_tokens")
+        if tokens:
+            bits.append("%d tok" % int(tokens))
+        head = "== %s (%s) ==" % (item.get("name"), item.get("model"))
+        return head + ("  ·  " + " · ".join(bits) if bits else "")
+
+    def _record(self, results, stats):
+        """把本轮结果写进 history.jsonl；写失败不影响结果展示。"""
+        record = {
+            "at": datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+            "strategy": self.strategy,
+            "lang": self.app.lang,
+            "addon": self.app.addon,
+            "total_ms": stats["total_ms"],
+            "tokens": stats["tokens"],
+            "models": [
+                {
+                    "name": item.get("name"),
+                    "model": item.get("model"),
+                    "ok": bool(item.get("ok")),
+                    "elapsed_ms": int(item.get("elapsed_ms") or 0),
+                    "tokens": int((item.get("tokens") or {}).get("total_tokens") or 0),
+                }
+                for item in results
+            ],
+        }
+        try:
+            storage.append_history(record)
+        except (OSError, TypeError, ValueError):
+            pass

@@ -9,7 +9,52 @@ import datetime
 
 from . import i18n
 
-VERSION = "1.0"
+VERSION = "1.1"
+
+PACK_KIND = "promptpersona-pack"
+PACK_SCHEMA = 1
+
+# 任务适配：同一份画像，按用途追加一小段行为约定。general 不追加任何内容。
+ADDONS = ["general", "coding", "writing", "analysis", "teaching"]
+
+_ADDON_BLOCKS = {
+    "coding": (
+        "【任务适配：编程协作】",
+        [
+            "先给可以直接运行的最小实现，再解释关键决策，不要先讲一堆背景。",
+            "代码块标注语言；给出依赖安装与运行命令，路径与变量名保持一致。",
+            "涉及 API 时写清入参、返回值与失败分支，异常不要静默吞掉。",
+            "指出你做的假设；不确定的版本行为要先说明，再给兼容写法。",
+        ],
+    ),
+    "writing": (
+        "【任务适配：写作润色】",
+        [
+            "先确认读者与用途，再动笔；篇幅按用途给出，不注水。",
+            "保留原意与作者语气，改写时说明改了什么、为什么。",
+            "少用形容词堆砌与营销腔；一段只讲一件事。",
+            "需要时给出两到三个可选版本，并标注各自适用场景。",
+        ],
+    ),
+    "analysis": (
+        "【任务适配：分析研究】",
+        [
+            "先给结论，再给证据链；区分事实、推断与猜测。",
+            "数字必须标注口径、时间范围与来源；拿不到就写「未知」，不要编。",
+            "列出反例与失效条件，说明结论在什么情况下不成立。",
+            "需要决策时给出选项对比表，并写明推荐项与代价。",
+        ],
+    ),
+    "teaching": (
+        "【任务适配：讲解教学】",
+        [
+            "先给一句话结论，再按「是什么 → 为什么 → 怎么用」展开。",
+            "用具体例子代替抽象定义，例子要能跑通或能验证。",
+            "一次只引入一个新概念，前一个没讲清就不往下走。",
+            "结尾给三个自测问题，覆盖易错点。",
+        ],
+    ),
+}
 
 
 def _now() -> str:
@@ -31,7 +76,7 @@ def build_persona(answers: dict, ui_lang: str) -> dict:
     }
 
 
-def build_system_prompt(persona: dict, note: str = "", include_note: bool = True) -> str:
+def build_system_prompt(persona: dict, note: str = "", include_note: bool = True, addon: str = "general") -> str:
     """生成可直接粘贴到模型系统设置里的中文系统提示词。"""
     lines = [
         "你是我的长期 AI 助手，请以下面的用户画像为基础与我交流。",
@@ -64,6 +109,11 @@ def build_system_prompt(persona: dict, note: str = "", include_note: bool = True
         "5. 当我要求执行具体任务时，直接给结果，少做无谓的寒暄。",
     ])
 
+    block = _ADDON_BLOCKS.get(addon)
+    if block:
+        lines.extend(["", block[0]])
+        lines.extend("%d. %s" % (index, rule) for index, rule in enumerate(block[1], start=1))
+
     return "\n".join(lines).strip() + "\n"
 
 
@@ -72,4 +122,44 @@ def build_secret_note(note: str, include: bool) -> dict:
         "note": note,
         "include_in_prompt": bool(include),
         "updated_at": _now(),
+    }
+
+
+def build_pack(persona_data: dict, answers: dict, note: str, include_note: bool, prompt: str) -> dict:
+    """导出用的单文件画像包：只含画像与备注，绝不含模型配置和 API Key。"""
+    from . import __version__
+
+    return {
+        "kind": PACK_KIND,
+        "schema": PACK_SCHEMA,
+        "app_version": __version__,
+        "exported_at": _now(),
+        "ui_language": persona_data.get("ui_language", ""),
+        "answers": {key: str(answers.get(key, "") or "").strip() for key in i18n.DIM_KEYS if str(answers.get(key, "") or "").strip()},
+        "note": (note or "").strip(),
+        "include_note": bool(include_note),
+        "persona": persona_data,
+        "system_prompt": prompt,
+    }
+
+
+def parse_pack(data) -> dict:
+    """校验并读取画像包，返回 {answers, note, include_note}；不合法时抛 ValueError(原因键)。"""
+    if not isinstance(data, dict) or data.get("kind") != PACK_KIND:
+        raise ValueError("pack_kind")
+    answers = data.get("answers")
+    if not isinstance(answers, dict):
+        raise ValueError("pack_answers")
+    cleaned = {}
+    for key in i18n.DIM_KEYS:
+        value = answers.get(key)
+        if isinstance(value, str) and value.strip():
+            cleaned[key] = value.strip()
+    if not cleaned:
+        raise ValueError("pack_empty")
+    note = data.get("note")
+    return {
+        "answers": cleaned,
+        "note": note.strip() if isinstance(note, str) else "",
+        "include_note": bool(data.get("include_note", True)),
     }

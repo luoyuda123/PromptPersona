@@ -38,6 +38,8 @@ config.json
 persona.json
 secret_note.json
 persona_system.txt
+history.jsonl
+*.personapack
 startup-error.log
 *.spec
 

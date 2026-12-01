@@ -14,6 +14,8 @@ CONFIG_FILE = "config.json"
 PERSONA_FILE = "persona.json"
 SECRET_FILE = "secret_note.json"
 PROMPT_FILE = "persona_system.txt"
+HISTORY_FILE = "history.jsonl"
+HISTORY_LIMIT = 200
 
 
 def app_dir() -> str:
@@ -82,6 +84,68 @@ def read_text(name: str) -> str:
         return handle.read()
 
 
+def append_history(record: dict, limit: int = HISTORY_LIMIT) -> str:
+    """把一次生成记录追加到 history.jsonl，只保留最近 limit 条（避免无限增长）。"""
+    full = path_of(HISTORY_FILE)
+    lines = []
+    if os.path.exists(full):
+        try:
+            with open(full, "r", encoding="utf-8") as handle:
+                lines = [line for line in handle.read().splitlines() if line.strip()]
+        except OSError:
+            lines = []
+    lines.append(json.dumps(record, ensure_ascii=False))
+    lines = lines[-max(1, int(limit)):]
+    return save_text(HISTORY_FILE, "\n".join(lines) + "\n")
+
+
+def load_history(limit: int = 20) -> list:
+    """读取最近的运行记录；坏行直接跳过，不阻塞界面。"""
+    full = path_of(HISTORY_FILE)
+    if not os.path.exists(full):
+        return []
+    records = []
+    try:
+        with open(full, "r", encoding="utf-8") as handle:
+            for line in handle:
+                line = line.strip()
+                if not line:
+                    continue
+                try:
+                    item = json.loads(line)
+                except ValueError:
+                    continue
+                if isinstance(item, dict):
+                    records.append(item)
+    except OSError:
+        return []
+    return records[-max(1, int(limit)):]
+
+
+def save_json_at(path: str, data) -> str:
+    """把 JSON 写到指定路径（画像包导出用），同样是原子替换。"""
+    directory = os.path.dirname(os.path.abspath(path)) or "."
+    handle = tempfile.NamedTemporaryFile(
+        mode="w", encoding="utf-8", dir=directory, delete=False, suffix=".tmp"
+    )
+    try:
+        with handle:
+            json.dump(data, handle, ensure_ascii=False, indent=2)
+            handle.write("\n")
+        os.replace(handle.name, path)
+    except BaseException:
+        if os.path.exists(handle.name):
+            os.unlink(handle.name)
+        raise
+    return path
+
+
+def load_json_at(path: str):
+    """读取指定路径的 JSON；格式错误时抛 ValueError，由界面转成提示。"""
+    with open(path, "r", encoding="utf-8") as handle:
+        return json.load(handle)
+
+
 DEFAULT_CONFIG = {
     "lang": "",
     "strategy": "primary",
@@ -89,6 +153,7 @@ DEFAULT_CONFIG = {
     "rotate_index": 0,
     "note": "",
     "include_note": True,
+    "addon": "general",
     "answers": {},
 }
 
@@ -105,6 +170,8 @@ def load_config() -> dict:
         config["answers"] = {}
     if config.get("strategy") not in ("poll", "parallel", "primary"):
         config["strategy"] = "primary"
+    if not isinstance(config.get("addon"), str) or not config["addon"]:
+        config["addon"] = "general"
     return config
 
 
