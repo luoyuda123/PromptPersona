@@ -115,6 +115,10 @@ footer a{color:var(--muted)}
         <p>Append a short behaviour block for coding, writing, analysis or teaching, so the same persona answers differently for different jobs without rewriting the prompt.</p>
       </div>
       <div class="card">
+        <h3>Works without the window</h3>
+        <p><code>python -m app.cli</code> builds prompts, exports packs, diffs two profiles and summarizes run costs. Same storage, same prompt builder — useful in CI, dotfiles or a scheduled backup.</p>
+      </div>
+      <div class="card">
         <h3>Any OpenAI-compatible model</h3>
         <p>OpenAI, DeepSeek, Qwen, Kimi, Gemini, OpenRouter, Groq, or a local Ollama / LM Studio endpoint. Your key never leaves your machine.</p>
       </div>
@@ -198,7 +202,7 @@ python main.py          # Windows shortcut: 启动.bat</code></pre>
 <footer>
   <div class="wrap">
     <p style="margin:0 0 8px">PromptPersona · MIT licensed · built with Python and Tkinter · <a href="https://github.com/luoyuda123/PromptPersona">source</a> · <a href="https://github.com/luoyuda123/PromptPersona/releases/latest">releases</a> · <a href="https://github.com/luoyuda123/PromptPersona/issues">issues</a></p>
-    <p style="margin:0" lang="zh">中文简介：答完 12 个问题，生成一份可反复使用的 AI 人设与系统提示词；纯本地、零第三方依赖、支持 10 种界面语言（含阿拉伯语 RTL）。1.1 起记录每次调用的耗时与 token，画像可导出为单个 .personapack 文件，并支持编程/写作/分析/教学任务适配。</p>
+    <p style="margin:0" lang="zh">中文简介：答完 12 个问题，生成一份可反复使用的 AI 人设与系统提示词；纯本地、零第三方依赖、支持 10 种界面语言（含阿拉伯语 RTL）。1.1 起记录每次调用的耗时与 token，画像可导出为单个 .personapack 文件，并支持编程/写作/分析/教学任务适配；1.2 起提供无界面命令行 <code>python -m app.cli</code>（prompt / pack / diff / history）。</p>
   </div>
 </footer>
 </body>

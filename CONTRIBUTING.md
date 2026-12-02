@@ -6,7 +6,7 @@ The goal is to **stay simple**: standard library only, no runtime third-party de
 
 ```bash
 py -m compileall -q app main.py tests   # syntax
-py -m unittest discover -s tests -v     # all 42 tests must pass
+py -m unittest discover -s tests -v     # all 55 tests must pass
 ```
 
 On Windows you can double-click `运行测试.bat`.

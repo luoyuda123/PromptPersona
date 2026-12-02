@@ -2,6 +2,22 @@
 
 Semantic versioning: major = behaviour change, minor = new features, patch = fixes only.
 
+## 1.2.0 (2026-12-02)
+
+### Added
+
+- **Headless CLI** — `python -m app.cli` with four commands, no Tkinter window required:
+  - `prompt` builds the system prompt from `persona.json`, from the questionnaire answers in `config.json`, or from a `.personapack`; `--addon`, `--note`, `--no-note`, `--out` control the result
+  - `pack` exports the current answers to a `.personapack` from a script or CI job
+  - `diff` compares two packs and prints added / removed / changed dimensions by their Chinese labels
+  - `history` summarizes `history.jsonl`: runs, success rate, average latency, total tokens
+- **Markdown export** — `--format md` wraps the prompt with a per-client usage header (`--client chatgpt|claude|ollama|generic`), so the same file can be dropped into a repo or a chat client
+- 13 new unit tests for the CLI, pack diffing, history aggregation and Markdown export (55 total)
+
+### Changed
+
+- `persona.json` schema version is now `1.2`
+
 ## 1.1.0 (2026-12-01)
 
 ### Added

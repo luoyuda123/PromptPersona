@@ -5,7 +5,7 @@
 ## How I verified it
 
 - [ ] `py -m compileall -q app main.py tests`
-- [ ] `py -m unittest discover -s tests` — 42 tests pass
+- [ ] `py -m unittest discover -s tests` — 55 tests pass
 - [ ] UI touched → checked in Simplified Chinese **and** Arabic (RTL)
 
 ## Checklist

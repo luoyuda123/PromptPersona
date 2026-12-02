@@ -15,7 +15,7 @@
 
 **One session gives you three files:** `persona_system.txt` to paste into any chat, `persona.json` with stable `dim1…dim12` keys for scripts and diffing, and `config.json` holding your models and answers (git-ignored, never uploaded). Export them together as a single `.personapack` whenever you move machines.
 
-**Jump to:** [Download](#download) · [Why](#why-people-use-it) · [Who it's for](#who-its-for) · [How it compares](#how-it-compares) · [Screenshots](#screenshots) · [Quick start](#quick-start) · [Languages](#interface-languages) · [Models](#connect-a-model) · [Strategies](#execution-strategies) · [Add-ons](#task-add-ons) · [Packs](#persona-packs--run-history) · [Output files](#generated-files) · [Privacy](#privacy--security) · [FAQ](#faq)
+**Jump to:** [Download](#download) · [Why](#why-people-use-it) · [Who it's for](#who-its-for) · [How it compares](#how-it-compares) · [Screenshots](#screenshots) · [Quick start](#quick-start) · [Languages](#interface-languages) · [Models](#connect-a-model) · [Strategies](#execution-strategies) · [Add-ons](#task-add-ons) · [Packs](#persona-packs--run-history) · [CLI](#command-line) · [Output files](#generated-files) · [Privacy](#privacy--security) · [FAQ](#faq)
 
 ## Download
 
@@ -163,6 +163,34 @@ The same persona can behave differently for different jobs. Pick an add-on in th
 - **Export / import** a `.personapack` file from the footer. It contains the 12 answers, the optional private note, the generated prompt and a schema version — never your models or API keys. Importing replaces the current answers, so a pack doubles as a backup.
 - **`history.jsonl`** gets one line per generation: timestamp, strategy, add-on, per-model latency, tokens and success flag. Capped at 200 records, local only, safe to delete.
 
+## Command line
+
+The GUI is optional. `app/cli.py` uses the same storage and prompt builder, so a script can produce the same artifacts without opening a window:
+
+```bash
+# system prompt from the questionnaire answers in config.json
+python -m app.cli prompt --addon coding --out prompt.txt
+
+# Markdown with a paste-instructions header for a specific client
+python -m app.cli prompt --format md --client claude --out prompt.md
+
+# export the current answers, then compare two packs
+python -m app.cli pack --out me.personapack
+python -m app.cli diff before.personapack after.personapack
+
+# what did my runs cost?
+python -m app.cli history --limit 50
+```
+
+| Command | Reads | Writes / prints |
+| --- | --- | --- |
+| `prompt` | `persona.json`, or the answers in `config.json`, or `--pack` | prompt on stdout, or `--out FILE` |
+| `pack` | answers + note in `config.json` | a `.personapack` at `--out` |
+| `diff` | two packs | `+` added, `-` removed, `~` changed dimensions (Chinese labels) |
+| `history` | `history.jsonl` | runs, success rate, average latency, total tokens, last N runs |
+
+Global flags: `--dir` points at another data directory, `--version` prints the version. Exit code is `2` when an input is missing or a pack is invalid, so it is safe to use in scripts.
+
 ## Generated files
 
 | File | Contents | Commit to git? |
@@ -196,12 +224,14 @@ Keys map to the 12 dimensions (`dim1` identity & background, `dim2` language & r
 ├── main.py                  # entry point: DPI awareness, crash log fallback
 ├── app/
 │   ├── ui.py                # Tkinter UI, result window, RTL handling
+│   ├── cli.py               # headless prompt / pack / diff / history commands
 │   ├── i18n.py              # 10 locales, 12 questions, fixed Chinese labels
 │   ├── models.py            # catalog, validation, dedupe, ordering
-│   ├── persona.py           # persona + system-prompt builder
-│   ├── providers.py         # OpenAI-compatible calls, 3 strategies
+│   ├── persona.py           # persona + system-prompt builder, packs, Markdown
+│   ├── providers.py         # OpenAI-compatible calls, 3 strategies, metering
 │   └── storage.py           # atomic JSON/TXT storage with defaults
-├── tests/test_core.py       # 42 unit tests, incl. a local stub server
+├── tests/test_core.py       # 42 core tests, incl. a local stub server
+├── tests/test_cli.py        # 13 CLI, diff, history and Markdown tests
 ├── docs/                    # landing page + screenshots (GitHub Pages source)
 ├── 启动.bat / 运行测试.bat / 打包exe.bat
 ├── pyproject.toml           # tooling only (ruff); the app itself has no deps
@@ -227,6 +257,7 @@ Windows users can double-click `运行测试.bat`. The suite needs no display an
 - a local HTTP stub emulating OpenAI responses: success, HTTP error, non-JSON body, token usage
 - poll cursor advance, parallel result merging, primary-only selection
 - history append, 200-record cap, broken-line tolerance
+- CLI: prompt from config / pack / persona, Markdown header, pack diff, history summary, exit code 2 on bad input
 
 ### Add a locale
 
@@ -269,10 +300,10 @@ Pushing a `v*` tag makes `.github/workflows/build-exe.yml` build the exe on a Wi
 
 ## Roadmap
 
-- Pack merge and diff — show what changed between two `.personapack` files
+- Pack merge and diff — show what changed between two `.personapack` files *(CLI `diff` ships in 1.2, a GUI view is still open)*
 - A/B view — run the same answers with two add-ons side by side
 - Optional cloud catalog sync (off by default, keys stay local)
-- Export the system prompt as Markdown with a short usage header per client
+- Per-client prompt length budgets (ChatGPT custom instructions cap at 1,500 characters)
 
 ## Contributing
 
@@ -289,3 +320,4 @@ Bug reports and pull requests are welcome — [CONTRIBUTING.md](CONTRIBUTING.md)
 PromptPersona 是一个完全本地的用户画像生成器：填 12 道题，得到稳定中文标签的 `persona.json` 与可直接粘贴的系统提示词。
 十种界面语言（含阿拉伯语 RTL）、OpenAI 兼容模型挂载、轮询/并行/单模型优先三种策略，纯标准库 + Tkinter，双击 `启动.bat` 即可运行。
 1.1 起，每次调用都会记录耗时与 token（本地 `history.jsonl`），画像可导出为单个 `.personapack` 文件，并可挂载编程/写作/分析/教学四种任务适配。
+1.2 起提供无界面命令行 `python -m app.cli`：`prompt` 生成提示词（可导出带客户端用法头的 Markdown）、`pack` 导出画像包、`diff` 比较两个画像包、`history` 汇总运行成本。
