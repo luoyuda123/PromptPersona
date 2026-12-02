@@ -9,7 +9,7 @@ import datetime
 
 from . import i18n
 
-VERSION = "1.1"
+VERSION = "1.2"
 
 PACK_KIND = "promptpersona-pack"
 PACK_SCHEMA = 1
@@ -163,3 +163,18 @@ def parse_pack(data) -> dict:
         "note": note.strip() if isinstance(note, str) else "",
         "include_note": bool(data.get("include_note", True)),
     }
+
+
+# Markdown 导出的客户端用法提示：同一份提示词，不同产品粘贴的位置不一样。
+CLIENT_HINTS = {
+    "generic": "任意支持 System Prompt 的客户端：粘贴到「系统提示词 / 自定义指令」处。",
+    "chatgpt": "ChatGPT：设置 → 个性化 → 自定义指令 → 「你希望 ChatGPT 如何回应？」",
+    "claude": "Claude：Projects → Project instructions",
+    "ollama": "Ollama：Modelfile 的 SYSTEM 段，或 API 请求的 system 字段",
+}
+
+
+def markdown_document(prompt: str, client: str = "generic") -> str:
+    """把提示词包成带用法说明的 Markdown，方便直接放进仓库或发给别人。"""
+    hint = CLIENT_HINTS.get(client, CLIENT_HINTS["generic"])
+    return "# 用户画像系统提示词\n\n> 用法：%s\n\n---\n\n%s" % (hint, prompt.strip())
