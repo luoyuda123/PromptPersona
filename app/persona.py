@@ -7,12 +7,12 @@ from __future__ import annotations
 
 import datetime
 
-from . import i18n
+from . import i18n, memory
 
-VERSION = "1.2"
+VERSION = "1.3"
 
 PACK_KIND = "promptpersona-pack"
-PACK_SCHEMA = 1
+PACK_SCHEMA = 2
 
 # 任务适配：同一份画像，按用途追加一小段行为约定。general 不追加任何内容。
 ADDONS = ["general", "coding", "writing", "analysis", "teaching"]
@@ -76,20 +76,46 @@ def build_persona(answers: dict, ui_lang: str) -> dict:
     }
 
 
-def build_system_prompt(persona: dict, note: str = "", include_note: bool = True, addon: str = "general") -> str:
+def build_system_prompt(
+    persona: dict,
+    note: str = "",
+    include_note: bool = True,
+    addon: str = "general",
+    memories=None,
+    include_memory: bool = True,
+) -> str:
     """生成可直接粘贴到模型系统设置里的中文系统提示词。"""
+    dimensions = persona.get("dimensions") or {}
+    report = coverage(dimensions)
+
     lines = [
         "你是我的长期 AI 助手，请以下面的用户画像为基础与我交流。",
         "",
-        "【用户画像】",
+        "【用户画像】" + ("（已填写 %d / %d 维）" % (report["filled"], report["total"]) if dimensions else ""),
     ]
 
-    dimensions = persona.get("dimensions") or {}
     if dimensions:
         for label, value in dimensions.items():
             lines.append("- %s：%s" % (label, value.replace("\n", " ").strip()))
+        if report["missing"]:
+            lines.append("（尚未填写：%s）" % "、".join(report["missing"]))
     else:
         lines.append("- （尚未填写任何维度）")
+
+    memory_items = memory.prompt_items(memories or []) if include_memory else []
+    if memory_items:
+        lines.extend([
+            "",
+            "【长期记忆（我要求你长期记住的事）】",
+            "下面每一条都当作已知背景，不要逐条复述；与我后来的说法冲突时，以我最新说的为准。",
+        ])
+        for item in memory_items:
+            tag = str(item.get("tag") or "").strip()
+            prefix = "[%s] " % tag if tag else ""
+            lines.append("- " + prefix + str(item.get("text") or "").strip())
+        omitted = len(memories or []) - len(memory_items)
+        if omitted > 0:
+            lines.append("（另有 %d 条较早的记忆未列出）" % omitted)
 
     note = (note or "").strip()
     if include_note and note:
@@ -108,6 +134,8 @@ def build_system_prompt(persona: dict, note: str = "", include_note: bool = True
         "4. 主动避开我列出的忌讳与禁区。",
         "5. 当我要求执行具体任务时，直接给结果，少做无谓的寒暄。",
     ])
+    if report["missing"]:
+        lines.append("6. 画像里没有写到的维度不要替我假设；与当前问题直接相关时，先用一句话确认再展开。")
 
     block = _ADDON_BLOCKS.get(addon)
     if block:
@@ -115,6 +143,28 @@ def build_system_prompt(persona: dict, note: str = "", include_note: bool = True
         lines.extend("%d. %s" % (index, rule) for index, rule in enumerate(block[1], start=1))
 
     return "\n".join(lines).strip() + "\n"
+
+
+def coverage(dimensions: dict) -> dict:
+    """统计画像填了多少维、还差哪些维度（用中文标签表示）。"""
+    labels = [i18n.DIM_LABELS[key] for key in i18n.DIM_KEYS]
+    data = dimensions if isinstance(dimensions, dict) else {}
+    filled = [label for label in labels if str(data.get(label, "") or "").strip()]
+    missing = [label for label in labels if label not in filled]
+    total = len(labels)
+    return {
+        "filled": len(filled),
+        "total": total,
+        "ratio": (len(filled) / total) if total else 0.0,
+        "missing": missing,
+    }
+
+
+def coverage_from_answers(answers: dict) -> dict:
+    """直接按问卷键统计，供命令行使用。"""
+    data = answers if isinstance(answers, dict) else {}
+    dimensions = {i18n.DIM_LABELS[key]: str(data.get(key, "") or "").strip() for key in i18n.DIM_KEYS}
+    return coverage(dimensions)
 
 
 def build_secret_note(note: str, include: bool) -> dict:
@@ -125,8 +175,8 @@ def build_secret_note(note: str, include: bool) -> dict:
     }
 
 
-def build_pack(persona_data: dict, answers: dict, note: str, include_note: bool, prompt: str) -> dict:
-    """导出用的单文件画像包：只含画像与备注，绝不含模型配置和 API Key。"""
+def build_pack(persona_data: dict, answers: dict, note: str, include_note: bool, prompt: str, memories=None) -> dict:
+    """导出用的单文件画像包：画像、备注与长期记忆，绝不含模型配置和 API Key。"""
     from . import __version__
 
     return {
@@ -138,13 +188,14 @@ def build_pack(persona_data: dict, answers: dict, note: str, include_note: bool,
         "answers": {key: str(answers.get(key, "") or "").strip() for key in i18n.DIM_KEYS if str(answers.get(key, "") or "").strip()},
         "note": (note or "").strip(),
         "include_note": bool(include_note),
+        "memories": memory.export_items(memories or []),
         "persona": persona_data,
         "system_prompt": prompt,
     }
 
 
 def parse_pack(data) -> dict:
-    """校验并读取画像包，返回 {answers, note, include_note}；不合法时抛 ValueError(原因键)。"""
+    """校验并读取画像包，返回 {answers, note, include_note, memories}；不合法时抛 ValueError(原因键)。"""
     if not isinstance(data, dict) or data.get("kind") != PACK_KIND:
         raise ValueError("pack_kind")
     answers = data.get("answers")
@@ -162,6 +213,7 @@ def parse_pack(data) -> dict:
         "answers": cleaned,
         "note": note.strip() if isinstance(note, str) else "",
         "include_note": bool(data.get("include_note", True)),
+        "memories": memory.clean_entries(data.get("memories") or []),
     }
 
 

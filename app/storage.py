@@ -15,6 +15,7 @@ PERSONA_FILE = "persona.json"
 SECRET_FILE = "secret_note.json"
 PROMPT_FILE = "persona_system.txt"
 HISTORY_FILE = "history.jsonl"
+MEMORY_FILE = "memory.json"
 HISTORY_LIMIT = 200
 
 
@@ -120,6 +121,16 @@ def load_history(limit: int = 20) -> list:
     except OSError:
         return []
     return records[-max(1, int(limit)):]
+
+
+def load_memory() -> list:
+    """读取长期记忆；文件缺失或结构不对时返回空列表，交给 clean_entries 兜底。"""
+    data = load_json(MEMORY_FILE, [])
+    return data if isinstance(data, list) else []
+
+
+def save_memory(entries: list) -> str:
+    return save_json(MEMORY_FILE, list(entries))
 
 
 def save_json_at(path: str, data) -> str:

@@ -6,6 +6,9 @@
     python -m app.cli pack --out me.personapack
     python -m app.cli diff old.personapack new.personapack
     python -m app.cli history --limit 10
+    python -m app.cli memory add "我在广州做前端" --tag 身份 --pin
+    python -m app.cli memory list
+    python -m app.cli status
 
 退出码：0 成功，2 输入有误（缺文件、画像包不合法、没有回答）。
 """
@@ -13,9 +16,10 @@
 from __future__ import annotations
 
 import argparse
+import json
 import sys
 
-from . import __version__, i18n, persona, storage
+from . import __version__, i18n, memory, persona, storage
 
 
 def diff_packs(left: dict, right: dict) -> list:
@@ -87,6 +91,7 @@ def _emit(text: str, out: str) -> int:
 def command_prompt(args) -> int:
     config = _config()
     addon = _addon_from(config, args.addon)
+    memories = [] if args.no_memory else memory.clean_entries(storage.load_memory())
 
     if args.pack:
         try:
@@ -96,6 +101,8 @@ def command_prompt(args) -> int:
             return _fail("invalid pack: %s" % error)
         data = persona.build_persona(payload["answers"], str(pack.get("ui_language") or ""))
         note, include_note = payload["note"], payload["include_note"]
+        if not args.no_memory:
+            memories, _added = memory.merge(memories, payload.get("memories") or [])
     else:
         try:
             data = _load_persona_file(args.persona)
@@ -118,7 +125,7 @@ def command_prompt(args) -> int:
     if args.no_note:
         include_note = False
 
-    prompt = persona.build_system_prompt(data, note, include_note, addon)
+    prompt = persona.build_system_prompt(data, note, include_note, addon, memories=memories)
     if args.format == "md":
         prompt = persona.markdown_document(prompt, args.client)
     return _emit(prompt, args.out)
@@ -133,13 +140,84 @@ def command_pack(args) -> int:
     data = persona.build_persona(answers, str(config.get("lang") or ""))
     note = str(config.get("note") or "")
     include_note = bool(config.get("include_note", True))
-    prompt = persona.build_system_prompt(data, note, include_note, addon)
-    pack = persona.build_pack(data, answers, note, include_note, prompt)
+    memories = memory.clean_entries(storage.load_memory())
+    prompt = persona.build_system_prompt(data, note, include_note, addon, memories=memories)
+    pack = persona.build_pack(data, answers, note, include_note, prompt, memories=memories)
     try:
         storage.save_json_at(args.out, pack)
     except OSError as error:
         return _fail("cannot write %s: %s" % (args.out, error))
     print("wrote " + args.out)
+    return 0
+
+
+def command_memory(args) -> int:
+    entries = memory.clean_entries(storage.load_memory())
+
+    if args.action == "add":
+        try:
+            entries, entry, created = memory.add(entries, " ".join(args.text), args.tag, args.pin)
+        except ValueError as error:
+            return _fail(str(error))
+        storage.save_memory(entries)
+        print(("added " if created else "already exists ") + entry["id"] + "  " + entry["text"])
+        return 0
+
+    if args.action == "rm":
+        entries, removed = memory.remove(entries, args.id)
+        if not removed:
+            return _fail("no memory with id " + args.id)
+        storage.save_memory(entries)
+        print("removed " + args.id)
+        return 0
+
+    if args.action == "import":
+        try:
+            payload = persona.parse_pack(storage.load_json_at(args.pack))
+        except (OSError, ValueError) as error:
+            return _fail("invalid pack: %s" % error)
+        entries, added = memory.merge(entries, payload.get("memories") or [])
+        storage.save_memory(entries)
+        print("imported %d memories (%d total)" % (added, len(entries)))
+        return 0
+
+    rows = memory.ordered(entries)
+    if args.json:
+        print(json.dumps(rows, ensure_ascii=False, indent=2))
+        return 0
+    stats = memory.stats(entries)
+    print("%d memories (%d pinned)" % (stats["count"], stats["pinned"]))
+    for item in rows:
+        print("%s %s  %s%s" % (
+            "★" if item.get("pinned") else " ",
+            item.get("id", ""),
+            ("[%s] " % item["tag"]) if item.get("tag") else "",
+            item.get("text", ""),
+        ))
+    return 0
+
+
+def command_status(args) -> int:
+    config = _config()
+    try:
+        data = _load_persona_file(args.persona)
+        report = persona.coverage(data.get("dimensions") or {})
+        source = "persona.json"
+    except (OSError, ValueError):
+        answers = config.get("answers") or {}
+        report = persona.coverage_from_answers(answers)
+        source = "config.json answers"
+    entries = memory.clean_entries(storage.load_memory())
+    models_total = len(config.get("models") or [])
+    models_on = sum(1 for item in (config.get("models") or []) if isinstance(item, dict) and item.get("enabled", True))
+
+    print("PromptPersona " + __version__)
+    print("profile : %d/%d dims (%s)" % (report["filled"], report["total"], source))
+    if report["missing"]:
+        print("missing : " + "、".join(report["missing"]))
+    print("memory  : %d entries (%d pinned)" % (len(entries), memory.stats(entries)["pinned"]))
+    print("models  : %d mounted, %d enabled" % (models_total, models_on))
+    print("addon   : " + _addon_from(config))
     return 0
 
 
@@ -201,6 +279,7 @@ def build_parser() -> argparse.ArgumentParser:
     prompt.add_argument("--persona", default="", help="persona.json path (default: in the data dir)")
     prompt.add_argument("--note", default="", help="override the private note")
     prompt.add_argument("--no-note", action="store_true", help="never inject the private note")
+    prompt.add_argument("--no-memory", action="store_true", help="skip the long-term memory section")
     prompt.add_argument("--addon", default="", choices=[""] + persona.ADDONS, help="task add-on")
     prompt.add_argument("--format", default="txt", choices=["txt", "md"], help="md adds a client usage header")
     prompt.add_argument("--client", default="generic", choices=sorted(persona.CLIENT_HINTS), help="header for --format md")
@@ -220,6 +299,27 @@ def build_parser() -> argparse.ArgumentParser:
     history.add_argument("--limit", type=int, default=20, help="how many recent records to read")
     history.add_argument("--show", type=int, default=5, help="how many records to print")
     history.set_defaults(func=command_history)
+
+    mem = sub.add_parser("memory", help="manage the long-term memory file")
+    mem_sub = mem.add_subparsers(dest="action", required=True)
+    mem_add = mem_sub.add_parser("add", help="add one entry")
+    mem_add.add_argument("text", nargs="+", help="what the assistant should remember")
+    mem_add.add_argument("--tag", default="", help="identity / preference / project / taboo, free text")
+    mem_add.add_argument("--pin", action="store_true", help="keep it at the top of the prompt")
+    mem_add.set_defaults(func=command_memory)
+    mem_list = mem_sub.add_parser("list", help="print every entry")
+    mem_list.add_argument("--json", action="store_true", help="machine readable output")
+    mem_list.set_defaults(func=command_memory)
+    mem_rm = mem_sub.add_parser("rm", help="delete one entry by id")
+    mem_rm.add_argument("id")
+    mem_rm.set_defaults(func=command_memory)
+    mem_import = mem_sub.add_parser("import", help="merge the memories of a .personapack")
+    mem_import.add_argument("--pack", required=True)
+    mem_import.set_defaults(func=command_memory)
+
+    stats = sub.add_parser("status", help="show profile coverage, memory and model counts")
+    stats.add_argument("--persona", default="", help="persona.json path (default: in the data dir)")
+    stats.set_defaults(func=command_status)
 
     return parser
 

@@ -22,7 +22,7 @@ import tkinter as tk
 import tkinter.font as tkfont
 from tkinter import filedialog, messagebox, ttk
 
-from . import __version__, i18n, models, persona, providers, storage
+from . import __version__, i18n, memory, models, persona, providers, storage
 
 FONT_BY_LANG = {
     "zh": "Microsoft YaHei UI",
@@ -54,6 +54,7 @@ class App(tk.Tk):
 
         answers = self.config_data.get("answers") or {}
         self.answers = {key: str(answers.get(key, "") or "") for key in i18n.DIM_KEYS}
+        self.memories = memory.clean_entries(storage.load_memory())
 
         self.q_index = 0
         self.built = False
@@ -327,6 +328,10 @@ class App(tk.Tk):
         self.addon_combo.bind("<<ComboboxSelected>>", self._on_addon_change)
         ttk.Button(tools, text=self.tr("import_pack"), command=self.import_pack).pack(side=end_side, padx=(6, 0))
         ttk.Button(tools, text=self.tr("export_pack"), command=self.export_pack).pack(side=end_side, padx=(6, 0))
+        self.memory_btn = ttk.Button(
+            tools, text=self.tr("memory_count", n=len(self.memories)), command=self.open_memory
+        )
+        self.memory_btn.pack(side=end_side, padx=(6, 0))
 
         note_head = ttk.Frame(parent)
         note_head.pack(fill="x")
@@ -442,7 +447,11 @@ class App(tk.Tk):
     def _load_question(self):
         key = i18n.DIM_KEYS[self.q_index]
         self.question_label.configure(text=i18n.question(self.lang, key))
-        self.progress_label.configure(text=self.tr("progress", n=self.q_index + 1, total=len(i18n.DIM_KEYS)))
+        report = persona.coverage_from_answers(self.answers)
+        self.progress_label.configure(text="%s · %s" % (
+            self.tr("progress", n=self.q_index + 1, total=len(i18n.DIM_KEYS)),
+            self.tr("coverage", n=report["filled"], total=report["total"]),
+        ))
         self.answer_text.delete("1.0", "end")
         self.answer_text.insert("1.0", self.answers.get(key, ""), "body")
         self.prev_btn.configure(state="normal" if self.q_index > 0 else "disabled")
@@ -668,7 +677,9 @@ class App(tk.Tk):
         persona_data = persona.build_persona(self.answers, self.lang)
         storage.save_json(storage.PERSONA_FILE, persona_data)
         storage.save_json(storage.SECRET_FILE, persona.build_secret_note(self.note, self.include_note))
-        self.prompt_text = persona.build_system_prompt(persona_data, self.note, self.include_note, self.addon)
+        self.prompt_text = persona.build_system_prompt(
+            persona_data, self.note, self.include_note, self.addon, memories=self.memories
+        )
         storage.save_text(storage.PROMPT_FILE, self.prompt_text)
 
         active = models.enabled(self.entries)
@@ -684,7 +695,9 @@ class App(tk.Tk):
         if not self.prompt_text:
             self._collect_form()
             persona_data = persona.build_persona(self.answers, self.lang)
-            self.prompt_text = persona.build_system_prompt(persona_data, self.note, self.include_note, self.addon)
+            self.prompt_text = persona.build_system_prompt(
+                persona_data, self.note, self.include_note, self.addon, memories=self.memories
+            )
         self.clipboard_clear()
         self.clipboard_append(self.prompt_text)
         self.status_var.set(self.tr("copy") + " ✓")
@@ -702,7 +715,9 @@ class App(tk.Tk):
     def _current_prompt(self):
         self._collect_form()
         persona_data = persona.build_persona(self.answers, self.lang)
-        return persona_data, persona.build_system_prompt(persona_data, self.note, self.include_note, self.addon)
+        return persona_data, persona.build_system_prompt(
+            persona_data, self.note, self.include_note, self.addon, memories=self.memories
+        )
 
     def export_pack(self):
         self._collect_form()
@@ -713,7 +728,7 @@ class App(tk.Tk):
             return
 
         persona_data, prompt = self._current_prompt()
-        pack = persona.build_pack(persona_data, self.answers, self.note, self.include_note, prompt)
+        pack = persona.build_pack(persona_data, self.answers, self.note, self.include_note, prompt, memories=self.memories)
         default_name = "persona-%s.personapack" % datetime.datetime.now().strftime("%Y%m%d-%H%M")
         path = filedialog.asksaveasfilename(
             parent=self,
@@ -748,6 +763,10 @@ class App(tk.Tk):
         self.answers = {key: payload["answers"].get(key, "") for key in i18n.DIM_KEYS}
         self.note = payload["note"]
         self.include_note = payload["include_note"]
+        self.memories, added = memory.merge(self.memories, payload.get("memories") or [])
+        if added:
+            storage.save_memory(self.memories)
+            self.update_memory_label()
         self.prompt_text = ""
         self._load_question()
         self.note_text.delete("1.0", "end")
@@ -755,6 +774,13 @@ class App(tk.Tk):
         self.include_var.set(self.include_note)
         self._persist()
         self.status_var.set(self.tr("pack_loaded", n=len(payload["answers"])))
+
+    def update_memory_label(self):
+        if self.built and getattr(self, "memory_btn", None):
+            self.memory_btn.configure(text=self.tr("memory_count", n=len(self.memories)))
+
+    def open_memory(self):
+        MemoryDialog(self)
 
     def open_folder(self):
         directory = storage.app_dir()
@@ -964,3 +990,120 @@ class ResultWindow(tk.Toplevel):
             storage.append_history(record)
         except (OSError, TypeError, ValueError):
             pass
+
+
+class MemoryDialog(tk.Toplevel):
+    """长期记忆编辑器：列表、新增、删除、置顶。
+
+    记忆与画像分开存：画像回答的是「我是谁」，记忆记录的是「这段时间要记住的事」，
+    可以随时增删，不需要重填问卷。
+    """
+
+    def __init__(self, app: App):
+        super().__init__(app)
+        self.app = app
+        self.rows = []
+        self.title(app.tr("memory_title"))
+        self.geometry("620x480")
+        self.minsize(520, 400)
+        self.configure(background="#ffffff")
+        self.transient(app)
+        self.bind("<Escape>", lambda event: self.destroy())
+
+        head = ttk.Frame(self, padding=(14, 12, 14, 6))
+        head.pack(fill="x")
+        ttk.Label(
+            head, text=app.tr("memory_hint"), style="Muted.TLabel",
+            wraplength=560, justify=app.justify(),
+        ).pack(anchor=app.anchor())
+
+        body = ttk.Frame(self, padding=(14, 4, 14, 4))
+        body.pack(fill="both", expand=True)
+        self.listbox = tk.Listbox(body, activestyle="none", exportselection=False, font=app._font_tuple(10))
+        self.listbox.pack(side="left", fill="both", expand=True)
+        bar = ttk.Scrollbar(body, orient="vertical", command=self.listbox.yview)
+        bar.pack(side="right", fill="y")
+        self.listbox.configure(yscrollcommand=bar.set)
+        self.listbox.bind("<Double-Button-1>", lambda event: self.toggle_pin())
+
+        form = ttk.Frame(self, padding=(14, 6, 14, 6))
+        form.pack(fill="x")
+        self.entry = tk.Text(
+            form, height=2, wrap="word", relief="solid", borderwidth=1,
+            highlightthickness=1, highlightbackground="#d8dde8", highlightcolor="#2f6feb",
+            font=app._font_tuple(10),
+        )
+        app.prep_text(self.entry)
+        self.entry.pack(fill="x")
+
+        row = ttk.Frame(self, padding=(14, 0, 14, 10))
+        row.pack(fill="x")
+        self.tag_var = tk.StringVar(value="")
+        ttk.Combobox(row, textvariable=self.tag_var, width=10, values=memory.TAGS[1:]).pack(side="left")
+        self.pin_var = tk.BooleanVar(value=False)
+        ttk.Checkbutton(row, text=app.tr("memory_pin"), variable=self.pin_var).pack(side="left", padx=8)
+        ttk.Button(row, text=app.tr("memory_add"), command=self.add).pack(side="right")
+        ttk.Button(row, text=app.tr("memory_delete"), command=self.delete).pack(side="right", padx=6)
+        ttk.Button(row, text=app.tr("memory_unpin"), command=self.toggle_pin).pack(side="right", padx=6)
+
+        self.status = ttk.Label(self, text="", style="Muted.TLabel")
+        self.status.pack(fill="x", padx=14, pady=(0, 10))
+        self.refresh()
+
+    def refresh(self):
+        self.listbox.delete(0, "end")
+        self.rows = memory.ordered(self.app.memories)
+        if not self.rows:
+            self.listbox.insert("end", "  " + self.app.tr("memory_empty"))
+        for item in self.rows:
+            prefix = "★ " if item.get("pinned") else "   "
+            tag = "[%s] " % item["tag"] if item.get("tag") else ""
+            self.listbox.insert("end", prefix + item.get("id", "") + "  " + tag + item.get("text", ""))
+        self.status.configure(text="%d / %d" % (len(self.app.memories), memory.MAX_ENTRIES))
+
+    def _save(self):
+        storage.save_memory(self.app.memories)
+        self.app.update_memory_label()
+
+    def add(self):
+        text = self.entry.get("1.0", "end").strip()
+        if not text:
+            return
+        try:
+            self.app.memories, _entry, created = memory.add(
+                self.app.memories, text, self.tag_var.get(), self.pin_var.get()
+            )
+        except ValueError:
+            return
+        if created:
+            self._save()
+        self.entry.delete("1.0", "end")
+        self.pin_var.set(False)
+        self.refresh()
+
+    def _selected_id(self) -> str:
+        selection = self.listbox.curselection()
+        if not selection or selection[0] >= len(self.rows):
+            return ""
+        return str(self.rows[selection[0]].get("id", ""))
+
+    def delete(self):
+        entry_id = self._selected_id()
+        if not entry_id:
+            return
+        self.app.memories, removed = memory.remove(self.app.memories, entry_id)
+        if removed:
+            self._save()
+            self.refresh()
+
+    def toggle_pin(self):
+        entry_id = self._selected_id()
+        if not entry_id:
+            return
+        target = memory.find(self.app.memories, entry_id)
+        self.app.memories, changed = memory.set_pinned(
+            self.app.memories, entry_id, not bool(target and target.get("pinned"))
+        )
+        if changed:
+            self._save()
+            self.refresh()

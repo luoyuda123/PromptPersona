@@ -1185,6 +1185,124 @@ for _code, _extra in EXTRA_LATE.items():
     STRINGS.setdefault(_code, {}).update(_extra)
 
 
+# 1.3.0 新增文案：单独维护，避免在十份语言表里各改一遍时漏键。
+_MEMORY_STRINGS = {
+    "zh": {
+        "memory_title": "长期记忆",
+        "memory_hint": "写下希望 AI 长期记住的事实与偏好；导出画像包时会一起带走。",
+        "memory_add": "添加",
+        "memory_delete": "删除",
+        "memory_pin": "置顶",
+        "memory_unpin": "取消置顶",
+        "memory_empty": "还没有记忆条目",
+        "memory_count": "长期记忆（{n}）",
+        "coverage": "完整度 {n}/{total}",
+    },
+    "zh-tw": {
+        "memory_title": "長期記憶",
+        "memory_hint": "寫下希望 AI 長期記住的事實與偏好；匯出畫像包時會一起帶走。",
+        "memory_add": "新增",
+        "memory_delete": "刪除",
+        "memory_pin": "置頂",
+        "memory_unpin": "取消置頂",
+        "memory_empty": "還沒有記憶條目",
+        "memory_count": "長期記憶（{n}）",
+        "coverage": "完整度 {n}/{total}",
+    },
+    "en": {
+        "memory_title": "Long-term memory",
+        "memory_hint": "Facts and preferences the assistant should remember for good. They travel with the persona pack.",
+        "memory_add": "Add",
+        "memory_delete": "Delete",
+        "memory_pin": "Pin",
+        "memory_unpin": "Unpin",
+        "memory_empty": "No memories yet",
+        "memory_count": "Long-term memory ({n})",
+        "coverage": "Coverage {n}/{total}",
+    },
+    "ja": {
+        "memory_title": "長期記憶",
+        "memory_hint": "AI にずっと覚えておいてほしい事実や好みを書きます。プロファイルパックにも含まれます。",
+        "memory_add": "追加",
+        "memory_delete": "削除",
+        "memory_pin": "ピン留め",
+        "memory_unpin": "ピン留め解除",
+        "memory_empty": "まだ記憶がありません",
+        "memory_count": "長期記憶（{n}）",
+        "coverage": "完成度 {n}/{total}",
+    },
+    "ko": {
+        "memory_title": "장기 기억",
+        "memory_hint": "AI가 계속 기억했으면 하는 사실과 선호를 적으세요. 페르소나 팩에도 함께 저장됩니다.",
+        "memory_add": "추가",
+        "memory_delete": "삭제",
+        "memory_pin": "고정",
+        "memory_unpin": "고정 해제",
+        "memory_empty": "아직 기억이 없습니다",
+        "memory_count": "장기 기억({n})",
+        "coverage": "완성도 {n}/{total}",
+    },
+    "fr": {
+        "memory_title": "Mémoire longue durée",
+        "memory_hint": "Faits et préférences que l'assistant doit retenir durablement. Ils sont inclus dans le pack de persona.",
+        "memory_add": "Ajouter",
+        "memory_delete": "Supprimer",
+        "memory_pin": "Épingler",
+        "memory_unpin": "Détacher",
+        "memory_empty": "Aucun souvenir pour l'instant",
+        "memory_count": "Mémoire longue durée ({n})",
+        "coverage": "Complétude {n}/{total}",
+    },
+    "ru": {
+        "memory_title": "Долговременная память",
+        "memory_hint": "Факты и предпочтения, которые ассистент должен помнить постоянно. Они входят в пакет профиля.",
+        "memory_add": "Добавить",
+        "memory_delete": "Удалить",
+        "memory_pin": "Закрепить",
+        "memory_unpin": "Открепить",
+        "memory_empty": "Записей пока нет",
+        "memory_count": "Долговременная память ({n})",
+        "coverage": "Заполненность {n}/{total}",
+    },
+    "es": {
+        "memory_title": "Memoria a largo plazo",
+        "memory_hint": "Hechos y preferencias que el asistente debe recordar siempre. Se incluyen en el paquete de perfil.",
+        "memory_add": "Añadir",
+        "memory_delete": "Eliminar",
+        "memory_pin": "Fijar",
+        "memory_unpin": "Quitar fijación",
+        "memory_empty": "Aún no hay recuerdos",
+        "memory_count": "Memoria a largo plazo ({n})",
+        "coverage": "Cobertura {n}/{total}",
+    },
+    "de": {
+        "memory_title": "Langzeitgedächtnis",
+        "memory_hint": "Fakten und Vorlieben, die der Assistent dauerhaft behalten soll. Sie werden im Persona-Paket mitgespeichert.",
+        "memory_add": "Hinzufügen",
+        "memory_delete": "Löschen",
+        "memory_pin": "Anheften",
+        "memory_unpin": "Lösen",
+        "memory_empty": "Noch keine Einträge",
+        "memory_count": "Langzeitgedächtnis ({n})",
+        "coverage": "Abdeckung {n}/{total}",
+    },
+    "ar": {
+        "memory_title": "الذاكرة طويلة المدى",
+        "memory_hint": "حقائق وتفضيلات تريد أن يتذكرها المساعد دائمًا. تُحفظ مع حزمة الملف الشخصي.",
+        "memory_add": "إضافة",
+        "memory_delete": "حذف",
+        "memory_pin": "تثبيت",
+        "memory_unpin": "إلغاء التثبيت",
+        "memory_empty": "لا توجد ذكريات بعد",
+        "memory_count": "الذاكرة طويلة المدى ({n})",
+        "coverage": "الاكتمال {n}/{total}",
+    },
+}
+
+for _code, _items in _MEMORY_STRINGS.items():
+    STRINGS[_code].update(_items)
+
+
 def is_rtl(code: str) -> bool:
     for item in LANGS:
         if item["code"] == code:

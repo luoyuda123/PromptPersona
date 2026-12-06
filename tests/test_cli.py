@@ -143,6 +143,70 @@ class CliTest(unittest.TestCase):
         self.assertIn("runs 1", out)
         self.assertIn("900 tok", out)
 
+    def test_memory_add_list_remove(self):
+        code, out, _ = run_cli(["--dir", self.temp.name, "memory", "add", "我在广州做前端", "--tag", "身份", "--pin"])
+        self.assertEqual(code, 0)
+        self.assertIn("added", out)
+        entries = storage.load_memory()
+        self.assertEqual(len(entries), 1)
+
+        code, out, _ = run_cli(["--dir", self.temp.name, "memory", "list"])
+        self.assertEqual(code, 0)
+        self.assertIn("我在广州做前端", out)
+        self.assertIn("★", out)
+
+        code, out, _ = run_cli(["--dir", self.temp.name, "memory", "rm", entries[0]["id"]])
+        self.assertEqual(code, 0)
+        self.assertEqual(storage.load_memory(), [])
+
+    def test_memory_duplicate_and_unknown_id(self):
+        run_cli(["--dir", self.temp.name, "memory", "add", "我在广州"])
+        code, out, _ = run_cli(["--dir", self.temp.name, "memory", "add", "我在广州"])
+        self.assertEqual(code, 0)
+        self.assertIn("already exists", out)
+        self.assertEqual(len(storage.load_memory()), 1)
+
+        code, _, err = run_cli(["--dir", self.temp.name, "memory", "rm", "deadbeef00"])
+        self.assertEqual(code, 2)
+        self.assertIn("no memory", err)
+
+    def test_prompt_includes_memory_and_flag_skips(self):
+        run_cli(["--dir", self.temp.name, "memory", "add", "回答先给结论", "--tag", "偏好"])
+        code, out, _ = run_cli(["--dir", self.temp.name, "prompt"])
+        self.assertEqual(code, 0)
+        self.assertIn("【长期记忆", out)
+        self.assertIn("[偏好] 回答先给结论", out)
+
+        code, out, _ = run_cli(["--dir", self.temp.name, "prompt", "--no-memory"])
+        self.assertEqual(code, 0)
+        self.assertNotIn("【长期记忆", out)
+        self.assertNotIn("回答先给结论", out)
+
+    def test_pack_carries_memory_and_import_merges(self):
+        run_cli(["--dir", self.temp.name, "memory", "add", "我在广州", "--tag", "身份"])
+        target = os.path.join(self.temp.name, "me.personapack")
+        code, _out, _ = run_cli(["--dir", self.temp.name, "pack", "--out", target])
+        self.assertEqual(code, 0)
+
+        pack = storage.load_json_at(target)
+        self.assertEqual(pack["memories"][0]["text"], "我在广州")
+        self.assertNotIn("id", pack["memories"][0])
+
+        storage.save_memory([])
+        code, out, _ = run_cli(["--dir", self.temp.name, "memory", "import", "--pack", target])
+        self.assertEqual(code, 0)
+        self.assertIn("imported 1", out)
+        self.assertEqual(len(storage.load_memory()), 1)
+
+    def test_status_reports_coverage_and_memory(self):
+        run_cli(["--dir", self.temp.name, "memory", "add", "我在广州"])
+        code, out, _ = run_cli(["--dir", self.temp.name, "status"])
+        self.assertEqual(code, 0)
+        self.assertIn("2/12 dims", out)
+        self.assertIn("memory", out)
+        self.assertIn("1 entries", out)
+        self.assertIn("coding", out)
+
     def test_pack_without_answers_fails(self):
         empty = tempfile.mkdtemp()
         try:
