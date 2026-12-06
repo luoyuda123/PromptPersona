@@ -2,6 +2,23 @@
 
 Semantic versioning: major = behaviour change, minor = new features, patch = fixes only.
 
+## 1.3.0 (2026-12-06)
+
+### Added
+
+- **Long-term memory** — a new `memory.json` next to the persona. Each entry is one short fact or preference (`我在广州做前端`, `回答先给结论`), with an optional tag and a pin flag:
+  - the prompt gains a `【长期记忆】` section; pinned entries come first, the newest 40 are injected, older ones are summarised as one line
+  - the GUI has a memory editor in the footer: add, delete, pin/unpin, double-click to toggle
+  - memories travel inside `.personapack` files, so a pack is now a complete backup of persona + note + memory
+- **Profile coverage** — the questionnaire header now shows `完整度 8/12`, and the prompt records which dimensions are still empty. When something is missing the assistant is told to confirm instead of inventing an answer (rule 6)
+- **`memory` and `status` CLI commands** — `memory add/list/rm/import`, plus `status` printing coverage, missing dimensions, memory count, mounted models and the active add-on
+
+### Changed
+
+- `.personapack` schema is now `2`; packs without a `memories` key (schema 1) still import cleanly
+- `persona.json` schema version is now `1.3`
+- 28 new unit tests (83 total)
+
 ## 1.2.0 (2026-12-02)
 
 ### Added

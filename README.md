@@ -35,7 +35,9 @@
 - **Bring your own models** — auto-discovery from a built-in OpenAI-compatible catalog, or add any endpoint manually; reorder, enable/disable, test the connection
 - **Three execution strategies** — poll (round-robin with a persisted cursor), parallel comparison (up to 8 concurrent calls), or single-model primary
 - **Measured runs** — each answer reports latency and tokens (`1.8s · 512 tok`), and every generation is appended to a local `history.jsonl` so you can compare providers with numbers
-- **Portable persona packs** — one `.personapack` file carries your answers, note and prompt to another machine; API keys are never inside
+- **Portable persona packs** — one `.personapack` file carries your answers, note, long-term memory and prompt to another machine; API keys are never inside
+- **Long-term memory** — keep adding facts and preferences after the questionnaire is done; pinned entries lead the prompt, everything else is capped so it never balloons
+- **Coverage you can see** — `完整度 8/12` shows what is still empty, and the assistant is told to ask instead of guessing
 - **Task add-ons** — coding, writing, analysis or teaching behaviour blocks appended to the prompt without rewriting it
 - **Private by design** — a separate `secret_note.json` for things you never want repeated, with an optional injection switch
 - **Zero dependencies** — nothing to `pip install` to run it; the standard library `urllib` talks to the models
@@ -163,6 +165,18 @@ The same persona can behave differently for different jobs. Pick an add-on in th
 - **Export / import** a `.personapack` file from the footer. It contains the 12 answers, the optional private note, the generated prompt and a schema version — never your models or API keys. Importing replaces the current answers, so a pack doubles as a backup.
 - **`history.jsonl`** gets one line per generation: timestamp, strategy, add-on, per-model latency, tokens and success flag. Capped at 200 records, local only, safe to delete.
 
+## Long-term memory
+
+The 12 questions describe who you are; memory records what changes week to week — a new project, a standing preference, something the assistant must never do. Entries live in `memory.json`:
+
+- add them from the footer (**长期记忆**) or the CLI; tag them (identity / preference / project / taboo) and pin the ones that must always win
+- up to 40 entries reach the prompt with pinned ones first; older ones are summarised as a single line, so the prompt cannot grow without bound (the file itself is capped at 200)
+- duplicates are ignored, and memories are exported inside `.personapack` together with the answers and the note
+
+## Profile coverage
+
+The questionnaire header shows `完整度 8/12`. The prompt records which dimensions are still empty and tells the model to confirm instead of guessing. `python -m app.cli status` prints the same picture in a terminal.
+
 ## Command line
 
 The GUI is optional. `app/cli.py` uses the same storage and prompt builder, so a script can produce the same artifacts without opening a window:
@@ -180,14 +194,24 @@ python -m app.cli diff before.personapack after.personapack
 
 # what did my runs cost?
 python -m app.cli history --limit 50
+
+# long-term memory: add, inspect, import from a pack
+python -m app.cli memory add "我在广州做前端" --tag 身份 --pin
+python -m app.cli memory list
+python -m app.cli memory import --pack me.personapack
+
+# coverage, missing dimensions, memory and model counts in one screen
+python -m app.cli status
 ```
 
 | Command | Reads | Writes / prints |
 | --- | --- | --- |
-| `prompt` | `persona.json`, or the answers in `config.json`, or `--pack` | prompt on stdout, or `--out FILE` |
-| `pack` | answers + note in `config.json` | a `.personapack` at `--out` |
+| `prompt` | `persona.json`, or the answers in `config.json`, or `--pack`; `memory.json` unless `--no-memory` | prompt on stdout, or `--out FILE` |
+| `pack` | answers + note in `config.json`, `memory.json` | a `.personapack` at `--out` |
 | `diff` | two packs | `+` added, `-` removed, `~` changed dimensions (Chinese labels) |
 | `history` | `history.jsonl` | runs, success rate, average latency, total tokens, last N runs |
+| `memory add/list/rm/import` | `memory.json`, a `--pack` for import | the updated `memory.json` |
+| `status` | persona or answers, `memory.json`, `config.json` | coverage, missing dimensions, memory count, models, add-on |
 
 Global flags: `--dir` points at another data directory, `--version` prints the version. Exit code is `2` when an input is missing or a pack is invalid, so it is safe to use in scripts.
 
@@ -200,7 +224,8 @@ Global flags: `--dir` points at another data directory, `--version` prints the v
 | `secret_note.json` | private note + whether to inject it | No |
 | `persona_system.txt` | the final system prompt | No |
 | `history.jsonl` | last 200 runs: latency, tokens, success per model | No |
-| `*.personapack` | exported pack you explicitly saved | No |
+| `memory.json` | long-term memory entries (text, tag, pin, timestamp) | No — personal data |
+| `*.personapack` | exported pack you explicitly saved, now including memories | No |
 
 When run from source these live in the project root; in a packaged exe they sit next to the executable (`storage.app_dir()` handles the difference). JSON is written atomically (temp file + `os.replace`), so a crash mid-write cannot corrupt your config.
 
@@ -228,10 +253,12 @@ Keys map to the 12 dimensions (`dim1` identity & background, `dim2` language & r
 │   ├── i18n.py              # 10 locales, 12 questions, fixed Chinese labels
 │   ├── models.py            # catalog, validation, dedupe, ordering
 │   ├── persona.py           # persona + system-prompt builder, packs, Markdown
+│   ├── memory.py            # long-term memory: dedupe, pinning, prompt selection
 │   ├── providers.py         # OpenAI-compatible calls, 3 strategies, metering
 │   └── storage.py           # atomic JSON/TXT storage with defaults
 ├── tests/test_core.py       # 42 core tests, incl. a local stub server
-├── tests/test_cli.py        # 13 CLI, diff, history and Markdown tests
+├── tests/test_cli.py        # 18 CLI, diff, history, memory and Markdown tests
+├── tests/test_memory.py     # 23 memory store, prompt injection and pack tests
 ├── docs/                    # landing page + screenshots (GitHub Pages source)
 ├── 启动.bat / 运行测试.bat / 打包exe.bat
 ├── pyproject.toml           # tooling only (ruff); the app itself has no deps
@@ -257,7 +284,9 @@ Windows users can double-click `运行测试.bat`. The suite needs no display an
 - a local HTTP stub emulating OpenAI responses: success, HTTP error, non-JSON body, token usage
 - poll cursor advance, parallel result merging, primary-only selection
 - history append, 200-record cap, broken-line tolerance
-- CLI: prompt from config / pack / persona, Markdown header, pack diff, history summary, exit code 2 on bad input
+- long-term memory: whitespace normalisation, case-insensitive dedupe, pin ordering, cap, pack merge, prompt selection and the omitted-count line
+- profile coverage: filled/missing counts, and the extra "ask before assuming" rule only when dimensions are missing
+- CLI: prompt from config / pack / persona, Markdown header, pack diff, history summary, memory add/list/rm/import, status, exit code 2 on bad input
 
 ### Add a locale
 
@@ -300,9 +329,9 @@ Pushing a `v*` tag makes `.github/workflows/build-exe.yml` build the exe on a Wi
 
 ## Roadmap
 
-- Pack merge and diff — show what changed between two `.personapack` files *(CLI `diff` ships in 1.2, a GUI view is still open)*
+- GUI view of what changed between two `.personapack` files *(CLI `diff` ships in 1.2)*
 - A/B view — run the same answers with two add-ons side by side
-- Optional cloud catalog sync (off by default, keys stay local)
+- Memory suggestions — propose entries from `history.jsonl` and the private note
 - Per-client prompt length budgets (ChatGPT custom instructions cap at 1,500 characters)
 
 ## Contributing
@@ -321,3 +350,4 @@ PromptPersona 是一个完全本地的用户画像生成器：填 12 道题，�
 十种界面语言（含阿拉伯语 RTL）、OpenAI 兼容模型挂载、轮询/并行/单模型优先三种策略，纯标准库 + Tkinter，双击 `启动.bat` 即可运行。
 1.1 起，每次调用都会记录耗时与 token（本地 `history.jsonl`），画像可导出为单个 `.personapack` 文件，并可挂载编程/写作/分析/教学四种任务适配。
 1.2 起提供无界面命令行 `python -m app.cli`：`prompt` 生成提示词（可导出带客户端用法头的 Markdown）、`pack` 导出画像包、`diff` 比较两个画像包、`history` 汇总运行成本。
+1.3 起加入长期记忆（`memory.json`，可打标签、置顶，随画像包一起导出）与画像完整度（`完整度 8/12`，缺的维度会让 AI 先确认而不是替你假设），命令行新增 `memory` 与 `status`。
