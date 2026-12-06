@@ -1064,6 +1064,8 @@ class MemoryDialog(tk.Toplevel):
     def _save(self):
         storage.save_memory(self.app.memories)
         self.app.update_memory_label()
+        # 记忆变了，缓存里的提示词就过期了；下次复制会重新拼一份
+        self.app.prompt_text = ""
 
     def add(self):
         text = self.entry.get("1.0", "end").strip()

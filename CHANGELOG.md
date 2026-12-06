@@ -2,6 +2,12 @@
 
 Semantic versioning: major = behaviour change, minor = new features, patch = fixes only.
 
+## 1.3.1 (2026-12-06)
+
+### Fixed
+
+- Adding, deleting or pinning a memory now invalidates the cached prompt, so "copy prompt" can no longer hand you a version without the latest entries
+
 ## 1.3.0 (2026-12-06)
 
 ### Added
