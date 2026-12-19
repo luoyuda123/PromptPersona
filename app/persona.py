@@ -220,7 +220,8 @@ def parse_pack(data) -> dict:
 # Markdown 导出的客户端用法提示：同一份提示词，不同产品粘贴的位置不一样。
 CLIENT_HINTS = {
     "generic": "任意支持 System Prompt 的客户端：粘贴到「系统提示词 / 自定义指令」处。",
-    "chatgpt": "ChatGPT：设置 → 个性化 → 自定义指令 → 「你希望 ChatGPT 如何回应？」",
+    "chatgpt": "ChatGPT：设置 → 个性化 → 自定义指令（两个输入框；Free / Go 合计上限 1,500 字符，可用 --format chatgpt 按两栏拆好）",
+    "chatgpt-plus": "ChatGPT Plus / Pro / Business / Enterprise / Edu：设置 → 个性化 → 自定义指令（合计上限 5,000 字符）",
     "claude": "Claude：Projects → Project instructions",
     "ollama": "Ollama：Modelfile 的 SYSTEM 段，或 API 请求的 system 字段",
 }

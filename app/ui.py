@@ -22,7 +22,7 @@ import tkinter as tk
 import tkinter.font as tkfont
 from tkinter import filedialog, messagebox, ttk
 
-from . import __version__, i18n, memory, models, persona, providers, storage
+from . import __version__, budget, i18n, memory, models, persona, providers, storage
 
 FONT_BY_LANG = {
     "zh": "Microsoft YaHei UI",
@@ -91,6 +91,7 @@ class App(tk.Tk):
         style.configure("Card.TFrame", background="#ffffff", relief="flat")
         style.configure("TLabel", background="#ffffff", foreground="#1f2430")
         style.configure("Muted.TLabel", foreground="#6b7280")
+        style.configure("Warn.TLabel", foreground="#b45309")
         style.configure("Title.TLabel", font=self._font_spec(16, bold=True))
         style.configure("Section.TLabel", font=self._font_spec(12, bold=True))
         style.configure("Accent.TButton", font=self._font_spec(10, bold=True))
@@ -851,6 +852,18 @@ class ResultWindow(tk.Toplevel):
         prompt_text.pack(fill="both", expand=True)
         prompt_text.insert("1.0", prompt, "body")
         prompt_text.configure(state="disabled")
+        self.prompt_text = prompt_text
+
+        # 字符计数：对照 ChatGPT 免费版自定义指令的整段上限，超出时给一键精简
+        self.budget_limit = budget.CLIENT_LIMITS["chatgpt"]
+        size_row = ttk.Frame(prompt_tab)
+        size_row.pack(fill="x", pady=(6, 0))
+        self.budget_label = ttk.Label(size_row, text="", style="Muted.TLabel")
+        self.budget_label.pack(side="right" if app.rtl() else "left")
+        self.fit_button = ttk.Button(
+            size_row, text=app.tr("budget_fit", limit=self.budget_limit), command=self._fit_budget
+        )
+        self._refresh_budget(prompt)
 
         buttons = ttk.Frame(prompt_tab)
         buttons.pack(fill="x", pady=(8, 0))
@@ -878,6 +891,53 @@ class ResultWindow(tk.Toplevel):
 
         if active:
             self.after(120, self._start)
+
+    def _refresh_budget(self, text):
+        """刷新字符计数标签；超出 ChatGPT 免费版上限时显示「精简」按钮。"""
+        chars = budget.count_chars(text)
+        limit = self.budget_limit
+        if chars > limit:
+            self.budget_label.configure(
+                text=self.app.tr("budget_over", over=chars - limit, n=chars, limit=limit),
+                style="Warn.TLabel",
+            )
+            self.fit_button.pack(side="left" if self.app.rtl() else "right", padx=4)
+        else:
+            self.budget_label.configure(
+                text=self.app.tr("budget_count", n=chars, limit=limit), style="Muted.TLabel"
+            )
+            self.fit_button.pack_forget()
+
+    def _fit_budget(self):
+        """按优先级把提示词精简到上限以内，并把结果同步为可复制的版本。"""
+        app = self.app
+        before = budget.count_chars(self.prompt)
+        persona_data = persona.build_persona(app.answers, app.lang)
+        result = budget.fit_prompt(
+            persona_data, app.note, app.include_note, app.addon, app.memories, limit=self.budget_limit
+        )
+        self.prompt = result["prompt"]
+        app.prompt_text = self.prompt
+        try:
+            storage.save_text(storage.PROMPT_FILE, self.prompt)
+        except OSError:
+            pass
+        self.prompt_text.configure(state="normal")
+        self.prompt_text.delete("1.0", "end")
+        self.prompt_text.insert("1.0", self.prompt, "body")
+        self.prompt_text.configure(state="disabled")
+        self.fit_button.pack_forget()
+        if result["over"]:
+            self.budget_label.configure(
+                text=app.tr("budget_stuck", over=result["chars"] - self.budget_limit,
+                            n=result["chars"], limit=self.budget_limit),
+                style="Warn.TLabel",
+            )
+        else:
+            self.budget_label.configure(
+                text=app.tr("budget_fitted", before=before, now=result["chars"]),
+                style="Muted.TLabel",
+            )
 
     def _copy(self):
         self.app.clipboard_clear()

@@ -102,6 +102,77 @@ class CliTest(unittest.TestCase):
         self.assertIn("自定义指令", out)
         self.assertIn("【用户画像】", out)
 
+    def test_prompt_chatgpt_two_box_format(self):
+        code, out, _ = run_cli(["--dir", self.temp.name, "prompt", "--format", "chatgpt"])
+        self.assertEqual(code, 0)
+        self.assertIn("What would you like ChatGPT to know about you?", out)
+        self.assertIn("How would you like ChatGPT to respond?", out)
+        self.assertIn("【用户画像】", out)
+        self.assertIn("【回答要求】", out)
+        self.assertIn("合计", out)
+        self.assertIn("1500", out)
+
+    def test_prompt_budget_warning_and_fit(self):
+        code, out, err = run_cli(["--dir", self.temp.name, "prompt", "--budget", "500"])
+        self.assertEqual(code, 3)
+        self.assertIn("over the generic budget of 500", err)
+        self.assertIn("try --fit", err)
+        self.assertIn("【用户画像】", out)
+
+        code, out, err = run_cli(["--dir", self.temp.name, "prompt", "--budget", "500", "--fit"])
+        self.assertEqual(code, 0)
+        self.assertIn("fitted: 519 ->", err)
+        self.assertIn("strip_hints", err)
+        self.assertLessEqual(len(out.strip()), 500)
+        self.assertIn("【用户画像】", out)
+
+        code, out, err = run_cli(["--dir", self.temp.name, "prompt", "--budget", "200", "--fit"])
+        self.assertEqual(code, 3)
+        self.assertIn("still over after --fit", err)
+
+    def test_prompt_client_chatgpt_budget(self):
+        code, out, err = run_cli(["--dir", self.temp.name, "prompt", "--client", "chatgpt"])
+        self.assertEqual(code, 0)
+        self.assertEqual(err, "")
+        self.assertIn("【用户画像】", out)
+
+    def test_check_text_and_json(self):
+        code, out, _ = run_cli(["--dir", self.temp.name, "check", "--client", "chatgpt"])
+        self.assertEqual(code, 0)
+        self.assertIn("PromptPersona", out)
+        self.assertIn("prompt   : 519 chars · budget 1500 (chatgpt) · 981 left", out)
+        self.assertIn("sections :", out)
+        self.assertIn("用户画像", out)
+        self.assertIn("profile  : 2/12 dimensions filled", out)
+        self.assertIn("warnings :", out)
+
+        code, out, _ = run_cli(["--dir", self.temp.name, "check", "--budget", "500", "--json"])
+        self.assertEqual(code, 3)
+        data = json.loads(out)
+        self.assertTrue(data["over"])
+        self.assertEqual(data["limit"], 500)
+        self.assertEqual(data["chars"], 519)
+        self.assertEqual(data["remaining"], 0)
+        titles = [item["title"] for item in data["sections"]]
+        self.assertIn("用户画像", titles)
+        self.assertEqual(data["profile"]["filled"], 2)
+        self.assertTrue(any(item["code"] == "over_budget" for item in data["warnings"]))
+
+        code, out, _ = run_cli(["--dir", self.temp.name, "check", "--client", "chatgpt-plus", "--json"])
+        self.assertEqual(code, 0)
+        data = json.loads(out)
+        self.assertEqual(data["limit"], 5000)
+        self.assertEqual(data["remaining"], 5000 - 519)
+
+    def test_check_fit_reports_steps(self):
+        code, out, _ = run_cli(["--dir", self.temp.name, "check", "--budget", "400", "--fit", "--json"])
+        self.assertEqual(code, 0)
+        data = json.loads(out)
+        self.assertFalse(data["over"])
+        self.assertEqual(data["steps"], ["strip_hints", "drop_addon"])
+        self.assertEqual(data["original_chars"], 519)
+        self.assertLessEqual(data["chars"], 400)
+
     def test_pack_export_then_prompt_from_pack(self):
         target = os.path.join(self.temp.name, "me.personapack")
         code, out, _ = run_cli(["--dir", self.temp.name, "pack", "--out", target])

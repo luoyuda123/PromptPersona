@@ -1302,6 +1302,83 @@ _MEMORY_STRINGS = {
 for _code, _items in _MEMORY_STRINGS.items():
     STRINGS[_code].update(_items)
 
+# 1.4：结果窗口的字符计数与一键精简（对照 ChatGPT 免费版自定义指令的字符上限）
+_BUDGET_STRINGS = {
+    "zh": {
+        "budget_count": "提示词 {n} 字符 · ChatGPT 免费版上限 {limit} 字符",
+        "budget_over": "超出 ChatGPT 免费版上限 {over} 字符（{n} / {limit}）",
+        "budget_fit": "精简到 {limit} 字符",
+        "budget_fitted": "已精简：{before} → {now} 字符",
+        "budget_stuck": "已尽量精简，仍超出 {over} 字符（{n} / {limit}）",
+    },
+    "zh-tw": {
+        "budget_count": "提示詞 {n} 字元 · ChatGPT 免費版上限 {limit} 字元",
+        "budget_over": "超出 ChatGPT 免費版上限 {over} 字元（{n} / {limit}）",
+        "budget_fit": "精簡到 {limit} 字元",
+        "budget_fitted": "已精簡：{before} → {now} 字元",
+        "budget_stuck": "已盡量精簡，仍超出 {over} 字元（{n} / {limit}）",
+    },
+    "en": {
+        "budget_count": "{n} chars · ChatGPT free limit {limit}",
+        "budget_over": "{over} chars over the ChatGPT free limit ({n} / {limit})",
+        "budget_fit": "Fit to {limit} chars",
+        "budget_fitted": "Compacted: {before} → {now} chars",
+        "budget_stuck": "Compacted as far as possible, still {over} over ({n} / {limit})",
+    },
+    "ja": {
+        "budget_count": "プロンプト {n} 文字 · ChatGPT 無料版の上限 {limit} 文字",
+        "budget_over": "ChatGPT 無料版の上限を {over} 文字超過（{n} / {limit}）",
+        "budget_fit": "{limit} 文字に圧縮",
+        "budget_fitted": "圧縮しました：{before} → {now} 文字",
+        "budget_stuck": "これ以上圧縮できません。まだ {over} 文字超過（{n} / {limit}）",
+    },
+    "ko": {
+        "budget_count": "프롬프트 {n}자 · ChatGPT 무료 한도 {limit}자",
+        "budget_over": "ChatGPT 무료 한도보다 {over}자 초과 ({n} / {limit})",
+        "budget_fit": "{limit}자로 줄이기",
+        "budget_fitted": "줄였습니다: {before} → {now}자",
+        "budget_stuck": "최대한 줄였지만 {over}자 초과 ({n} / {limit})",
+    },
+    "fr": {
+        "budget_count": "Prompt : {n} caractères · limite gratuite ChatGPT {limit}",
+        "budget_over": "{over} caractères au-delà de la limite gratuite de ChatGPT ({n} / {limit})",
+        "budget_fit": "Réduire à {limit} caractères",
+        "budget_fitted": "Réduit : {before} → {now} caractères",
+        "budget_stuck": "Réduit au maximum, encore {over} de trop ({n} / {limit})",
+    },
+    "ru": {
+        "budget_count": "Промпт: {n} симв. · лимит бесплатного ChatGPT {limit}",
+        "budget_over": "Превышение лимита бесплатного ChatGPT на {over} симв. ({n} / {limit})",
+        "budget_fit": "Сжать до {limit} симв.",
+        "budget_fitted": "Сжато: {before} → {now} симв.",
+        "budget_stuck": "Сжато максимально, превышение ещё на {over} ({n} / {limit})",
+    },
+    "es": {
+        "budget_count": "Prompt: {n} caracteres · límite gratuito de ChatGPT {limit}",
+        "budget_over": "{over} caracteres por encima del límite gratuito de ChatGPT ({n} / {limit})",
+        "budget_fit": "Reducir a {limit} caracteres",
+        "budget_fitted": "Reducido: {before} → {now} caracteres",
+        "budget_stuck": "Reducido al máximo, aún sobran {over} ({n} / {limit})",
+    },
+    "de": {
+        "budget_count": "Prompt: {n} Zeichen · ChatGPT-Gratislimit {limit}",
+        "budget_over": "{over} Zeichen über dem ChatGPT-Gratislimit ({n} / {limit})",
+        "budget_fit": "Auf {limit} Zeichen kürzen",
+        "budget_fitted": "Gekürzt: {before} → {now} Zeichen",
+        "budget_stuck": "Maximal gekürzt, immer noch {over} zu viel ({n} / {limit})",
+    },
+    "ar": {
+        "budget_count": "المطالبة: {n} حرفًا · حد ChatGPT المجاني {limit}",
+        "budget_over": "تجاوز حد ChatGPT المجاني بمقدار {over} حرفًا ({n} / {limit})",
+        "budget_fit": "اختصر إلى {limit} حرفًا",
+        "budget_fitted": "تم الاختصار: {before} → {now} حرفًا",
+        "budget_stuck": "اختُصر إلى أقصى حد، ولا يزال التجاوز {over} ({n} / {limit})",
+    },
+}
+
+for _code, _items in _BUDGET_STRINGS.items():
+    STRINGS[_code].update(_items)
+
 
 def is_rtl(code: str) -> bool:
     for item in LANGS:
