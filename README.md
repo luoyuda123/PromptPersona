@@ -15,11 +15,11 @@
 
 **One session gives you three files:** `persona_system.txt` to paste into any chat, `persona.json` with stable `dim1…dim12` keys for scripts and diffing, and `config.json` holding your models and answers (git-ignored, never uploaded). Export them together as a single `.personapack` whenever you move machines.
 
-**Jump to:** [Download](#download) · [Why](#why-people-use-it) · [Who it's for](#who-its-for) · [How it compares](#how-it-compares) · [Screenshots](#screenshots) · [Quick start](#quick-start) · [Languages](#interface-languages) · [Models](#connect-a-model) · [Strategies](#execution-strategies) · [Add-ons](#task-add-ons) · [Packs](#persona-packs--run-history) · [CLI](#command-line) · [Output files](#generated-files) · [Privacy](#privacy--security) · [FAQ](#faq)
+**Jump to:** [Download](#download) · [Why](#why-people-use-it) · [Who it's for](#who-its-for) · [How it compares](#how-it-compares) · [Screenshots](#screenshots) · [Quick start](#quick-start) · [Languages](#interface-languages) · [Models](#connect-a-model) · [Strategies](#execution-strategies) · [Add-ons](#task-add-ons) · [Packs](#persona-packs--run-history) · [Budget](#prompt-budget--client-export) · [CLI](#command-line) · [Output files](#generated-files) · [Privacy](#privacy--security) · [FAQ](#faq)
 
 ## Download
 
-**[⬇ PromptPersona.exe (Windows, single file, no Python needed)](https://github.com/luoyuda123/PromptPersona/releases/latest)** — built by GitHub Actions on every `v*` tag. Latest is **v1.1.0**.
+**[⬇ PromptPersona.exe (Windows, single file, no Python needed)](https://github.com/luoyuda123/PromptPersona/releases/latest)** — built by GitHub Actions on every `v*` tag. Latest is **v1.4.0**.
 
 - Windows 10/11, 13 MB, unsigned. SmartScreen may warn on first run: *More info → Run anyway*.
 - Every release publishes `SHA256SUMS.txt` covering both assets — verify with `Get-FileHash PromptPersona.exe -Algorithm SHA256` before running.
@@ -37,6 +37,7 @@
 - **Measured runs** — each answer reports latency and tokens (`1.8s · 512 tok`), and every generation is appended to a local `history.jsonl` so you can compare providers with numbers
 - **Portable persona packs** — one `.personapack` file carries your answers, note, long-term memory and prompt to another machine; API keys are never inside
 - **Long-term memory** — keep adding facts and preferences after the questionnaire is done; pinned entries lead the prompt, everything else is capped so it never balloons
+- **Prompt budget for ChatGPT's 1,500-character limit** — the result window counts characters as you look at the prompt, warns when it is over the ChatGPT Free / Go custom-instruction limit, and can compact it in one click (or export it split into the two custom-instruction boxes)
 - **Coverage you can see** — `完整度 8/12` shows what is still empty, and the assistant is told to ask instead of guessing
 - **Task add-ons** — coding, writing, analysis or teaching behaviour blocks appended to the prompt without rewriting it
 - **Private by design** — a separate `secret_note.json` for things you never want repeated, with an optional injection switch
@@ -177,6 +178,21 @@ The 12 questions describe who you are; memory records what changes week to week 
 
 The questionnaire header shows `完整度 8/12`. The prompt records which dimensions are still empty and tells the model to confirm instead of guessing. `python -m app.cli status` prints the same picture in a terminal.
 
+## Prompt budget & client export
+
+ChatGPT's custom instructions accept a limited number of characters — **1,500 on Free / Go, 5,000 on Plus and above** — and a full profile with memories, note and an add-on easily passes 1,500. PromptPersona measures this for you:
+
+- the prompt tab in the result window shows `提示词 1,234 字符 · ChatGPT 免费版上限 1500 字符` under the text; when it is over, the line turns into `超出 ChatGPT 免费版上限 234 字符` and a **精简到 1500 字符** button appears
+- compacting follows a fixed, predictable order and reports what it did: drop empty-dimension hints → keep pinned memories only → drop the task add-on → drop the private note → drop the opening line. Answers are never truncated
+- `python -m app.cli prompt --format chatgpt` splits the same prompt into the two custom-instruction fields (*What would you like ChatGPT to know about you?* — profile, memory, note; *How would you like ChatGPT to respond?* — response rules, add-on) with each box's character count and the combined total against the budget
+- `python -m app.cli check` prints where the characters go and warns about duplicate answers, answers over 120 characters, memories cut by the 40-entry prompt limit, and an over-budget prompt
+
+```bash
+python -m app.cli prompt --format chatgpt --fit --out chatgpt.md   # 两栏 + 自动精简
+python -m app.cli check --client chatgpt                           # 字数体检，超限退出码 3
+python -m app.cli check --client chatgpt-plus --json               # Plus 及以上按 5,000 字符算
+```
+
 ## Command line
 
 The GUI is optional. `app/cli.py` uses the same storage and prompt builder, so a script can produce the same artifacts without opening a window:
@@ -187,6 +203,13 @@ python -m app.cli prompt --addon coding --out prompt.txt
 
 # Markdown with a paste-instructions header for a specific client
 python -m app.cli prompt --format md --client claude --out prompt.md
+
+# ChatGPT custom instructions: two boxes, compacted to fit the 1,500-character limit
+python -m app.cli prompt --format chatgpt --fit --out chatgpt.md
+
+# where do the characters go? warns and exits 3 when over budget
+python -m app.cli check --client chatgpt
+python -m app.cli check --client chatgpt-plus --json
 
 # export the current answers, then compare two packs
 python -m app.cli pack --out me.personapack
@@ -206,14 +229,17 @@ python -m app.cli status
 
 | Command | Reads | Writes / prints |
 | --- | --- | --- |
-| `prompt` | `persona.json`, or the answers in `config.json`, or `--pack`; `memory.json` unless `--no-memory` | prompt on stdout, or `--out FILE` |
+| `prompt` | `persona.json`, or the answers in `config.json`, or `--pack`; `memory.json` unless `--no-memory` | prompt on stdout, or `--out FILE`; `--format md` adds a client header, `--format chatgpt` splits into the two custom-instruction boxes; `--client`/`--budget` set the character budget, `--fit` compacts to it |
+| `check` | same sources as `prompt` | characters vs budget, per-section breakdown, coverage, memory usage, warnings; `--fit` checks the compacted version, `--json` for scripts; exits `3` when a warning (e.g. over budget) is reported |
 | `pack` | answers + note in `config.json`, `memory.json` | a `.personapack` at `--out` |
 | `diff` | two packs | `+` added, `-` removed, `~` changed dimensions (Chinese labels) |
 | `history` | `history.jsonl` | runs, success rate, average latency, total tokens, last N runs |
 | `memory add/list/rm/import` | `memory.json`, a `--pack` for import | the updated `memory.json` |
 | `status` | persona or answers, `memory.json`, `config.json` | coverage, missing dimensions, memory count, models, add-on |
 
-Global flags: `--dir` points at another data directory, `--version` prints the version. Exit code is `2` when an input is missing or a pack is invalid, so it is safe to use in scripts.
+Global flags: `--dir` points at another data directory, `--version` prints the version. Exit code is `2` when an input is missing or a pack is invalid, and `3` when a budget check reports a warning, so it is safe to use in scripts.
+
+Client budgets used by `--client` / `--budget`: `chatgpt` = 1,500 characters (Free / Go custom instructions), `chatgpt-plus` = 5,000 (Plus and above), `generic` / `claude` / `ollama` = no limit. `--budget N` overrides whichever client was chosen.
 
 ## Generated files
 
@@ -253,12 +279,14 @@ Keys map to the 12 dimensions (`dim1` identity & background, `dim2` language & r
 │   ├── i18n.py              # 10 locales, 12 questions, fixed Chinese labels
 │   ├── models.py            # catalog, validation, dedupe, ordering
 │   ├── persona.py           # persona + system-prompt builder, packs, Markdown
+│   ├── budget.py            # prompt character budget, ChatGPT two-box export, compaction, lint
 │   ├── memory.py            # long-term memory: dedupe, pinning, prompt selection
 │   ├── providers.py         # OpenAI-compatible calls, 3 strategies, metering
 │   └── storage.py           # atomic JSON/TXT storage with defaults
 ├── tests/test_core.py       # 42 core tests, incl. a local stub server
-├── tests/test_cli.py        # 18 CLI, diff, history, memory and Markdown tests
+├── tests/test_cli.py        # 23 CLI, diff, history, memory, budget flag and Markdown tests
 ├── tests/test_memory.py     # 23 memory store, prompt injection and pack tests
+├── tests/test_budget.py     # 17 character counting, ChatGPT split, fit ladder and lint tests
 ├── docs/                    # landing page + screenshots (GitHub Pages source)
 ├── 启动.bat / 运行测试.bat / 打包exe.bat
 ├── pyproject.toml           # tooling only (ruff); the app itself has no deps
@@ -286,7 +314,8 @@ Windows users can double-click `运行测试.bat`. The suite needs no display an
 - history append, 200-record cap, broken-line tolerance
 - long-term memory: whitespace normalisation, case-insensitive dedupe, pin ordering, cap, pack merge, prompt selection and the omitted-count line
 - profile coverage: filled/missing counts, and the extra "ask before assuming" rule only when dimensions are missing
-- CLI: prompt from config / pack / persona, Markdown header, pack diff, history summary, memory add/list/rm/import, status, exit code 2 on bad input
+- prompt budget: character counting, section splitting, ChatGPT two-box export, the fixed compaction ladder (hints → pinned memory → add-on → note → opening line), answers never truncated, and the profile lint warnings
+- CLI: prompt from config / pack / persona, Markdown header, ChatGPT format, `--budget`/`--fit` warnings and exit codes, `check` text and JSON output, pack diff, history summary, memory add/list/rm/import, status, exit code 2 on bad input
 
 ### Add a locale
 
@@ -327,12 +356,13 @@ Pushing a `v*` tag makes `.github/workflows/build-exe.yml` build the exe on a Wi
 
 **The UI did not change language.** Switching rebuilds the window and keeps your answers; if it misbehaves, delete `config.json` and relaunch.
 
+**My prompt is longer than ChatGPT's 1,500-character limit.** Open the result window — the line under the prompt shows the count and a **精简到 1500 字符** button appears when it is over. The CLI equivalents are `python -m app.cli prompt --format chatgpt --fit` and `python -m app.cli check --client chatgpt` (Plus and above: `--client chatgpt-plus`, 5,000 characters).
+
 ## Roadmap
 
 - GUI view of what changed between two `.personapack` files *(CLI `diff` ships in 1.2)*
 - A/B view — run the same answers with two add-ons side by side
 - Memory suggestions — propose entries from `history.jsonl` and the private note
-- Per-client prompt length budgets (ChatGPT custom instructions cap at 1,500 characters)
 
 ## Contributing
 
@@ -351,3 +381,4 @@ PromptPersona 是一个完全本地的用户画像生成器：填 12 道题，�
 1.1 起，每次调用都会记录耗时与 token（本地 `history.jsonl`），画像可导出为单个 `.personapack` 文件，并可挂载编程/写作/分析/教学四种任务适配。
 1.2 起提供无界面命令行 `python -m app.cli`：`prompt` 生成提示词（可导出带客户端用法头的 Markdown）、`pack` 导出画像包、`diff` 比较两个画像包、`history` 汇总运行成本。
 1.3 起加入长期记忆（`memory.json`，可打标签、置顶，随画像包一起导出）与画像完整度（`完整度 8/12`，缺的维度会让 AI 先确认而不是替你假设），命令行新增 `memory` 与 `status`。
+1.4 起加入提示词字数预算：对照 ChatGPT 自定义指令的字符上限（免费版 / Go 1,500 字符，Plus 及以上 5,000 字符），结果窗口直接显示字数并支持一键精简（依次去掉未填写提示 → 只留置顶记忆 → 去掉任务适配 → 去掉私密备注 → 去掉开场白，绝不截断回答）；命令行新增 `--format chatgpt`（拆成 ChatGPT 两栏自定义指令）与 `check` 体检命令。

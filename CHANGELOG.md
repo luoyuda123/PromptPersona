@@ -2,6 +2,23 @@
 
 Semantic versioning: major = behaviour change, minor = new features, patch = fixes only.
 
+## 1.4.0 (2026-12-19)
+
+### Added
+
+- **Prompt budget** — `app/budget.py` measures the prompt in characters and knows each client's limit: ChatGPT Free / Go allows 1,500 characters in custom instructions, Plus and above 5,000; other clients are unlimited:
+  - the result window now shows `提示词 1,234 字符 · ChatGPT 免费版上限 1500 字符` under the prompt; when the prompt is over the limit it turns into a warning and offers a one-click **精简到 1500 字符** button
+  - `fit_prompt()` compacts in a fixed order — drop empty-dimension hints → keep pinned memories only → drop the task add-on → drop the private note → drop the opening line — and never truncates an answer; every step it took is reported
+- **ChatGPT two-box export** — `python -m app.cli prompt --format chatgpt` splits the prompt into the two custom-instruction fields (*What would you like ChatGPT to know about you?* / *How would you like ChatGPT to respond?*) and prints each box's character count plus the combined total against the budget. `--client chatgpt-plus` checks against the 5,000-character limit
+- **`check` command** — `python -m app.cli check [--client chatgpt] [--budget N] [--fit] [--json]` prints the character count, a per-section breakdown (`用户画像 · 长期记忆 · 私密备注 · 回答要求 · 任务适配`), profile coverage, memory usage, and warnings: over budget, duplicate answers in two dimensions, answers longer than 120 characters, memories cut by the 40-entry prompt limit, private note injected. Exit code is `3` when a warning is reported
+- `prompt` gains `--budget N` and `--fit`; when a budget is active and the prompt exceeds it, a warning goes to stderr and the exit code is `3` (use `--fit` to compact). Exit code `2` still means bad input
+- 22 new unit tests (105 total)
+
+### Changed
+
+- `--client` now accepts `chatgpt-plus` (5,000-character budget and a matching Markdown usage header); the `chatgpt` header mentions the 1,500-character limit and the new two-box export
+- `i18n.py` gains 5 budget strings for all ten locales
+
 ## 1.3.1 (2026-12-06)
 
 ### Fixed

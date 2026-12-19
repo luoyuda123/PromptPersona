@@ -119,12 +119,16 @@ footer a{color:var(--muted)}
         <p>The header shows <code>完整度 8/12</code> and the prompt lists which dimensions are still empty, so the model asks instead of inventing an answer. <code>python -m app.cli status</code> prints the same picture.</p>
       </div>
       <div class="card">
+        <h3>Prompt budget &amp; ChatGPT export</h3>
+        <p>ChatGPT custom instructions cap at 1,500 characters on Free / Go (5,000 on Plus and above). The result window counts characters, warns when you are over, and compacts in one click — hints, then unpinned memory, add-on, note, opening line — without ever truncating an answer. <code>--format chatgpt</code> splits the prompt into the two custom-instruction boxes, and <code>python -m app.cli check</code> reports where the characters went.</p>
+      </div>
+      <div class="card">
         <h3>Task add-ons</h3>
         <p>Append a short behaviour block for coding, writing, analysis or teaching, so the same persona answers differently for different jobs without rewriting the prompt.</p>
       </div>
       <div class="card">
         <h3>Works without the window</h3>
-        <p><code>python -m app.cli</code> builds prompts, exports packs, diffs two profiles and summarizes run costs. Same storage, same prompt builder — useful in CI, dotfiles or a scheduled backup.</p>
+        <p><code>python -m app.cli</code> builds prompts, exports packs, diffs two profiles, checks the character budget and summarizes run costs. Same storage, same prompt builder — useful in CI, dotfiles or a scheduled backup.</p>
       </div>
       <div class="card">
         <h3>Any OpenAI-compatible model</h3>
@@ -197,6 +201,8 @@ python main.py          # Windows shortcut: 启动.bat</code></pre>
       <p>A JSON file with a <code>kind</code> marker, the 12 answers that were filled in, your private note if you chose to include it, your long-term memory entries, the generated system prompt, and a schema version. Importing replaces the current answers, so it doubles as a backup. Model entries and API keys are never exported.</p></details>
     <details><summary>How is long-term memory different from the questionnaire?</summary>
       <p>The 12 questions are the stable picture of who you are. Memory is the moving part: a new project, a standing preference, a rule you keep repeating. Entries live in <code>memory.json</code>, can be tagged and pinned, and only the newest 40 reach the prompt — pinned ones always come first.</p></details>
+    <details><summary>My prompt is longer than ChatGPT's 1,500-character limit. What now?</summary>
+      <p>Open the result window: the line under the prompt shows the character count against the ChatGPT Free / Go limit (Plus and above: 5,000) and offers a <b>精简到 1500 字符</b> button when you are over. It compacts in a fixed order — empty-dimension hints, unpinned memories, add-on, private note, opening line — and never cuts an answer. From a terminal, run <code>python -m app.cli prompt --format chatgpt --fit</code> to get the prompt split into the two custom-instruction boxes, or <code>python -m app.cli check --client chatgpt</code> for a full report.</p></details>
     <details><summary>What exactly are the 12 dimensions?</summary>
       <p>Identity &amp; background, language &amp; region, communication style, domain expertise, interests, work rhythm, decision preferences, technical skill, format preferences, taboos, goals, and free-form notes. Keys are <code>dim1</code>…<code>dim12</code> in <code>persona.json</code>.</p></details>
   </section>
@@ -212,7 +218,7 @@ python main.py          # Windows shortcut: 启动.bat</code></pre>
 <footer>
   <div class="wrap">
     <p style="margin:0 0 8px">PromptPersona · MIT licensed · built with Python and Tkinter · <a href="https://github.com/luoyuda123/PromptPersona">source</a> · <a href="https://github.com/luoyuda123/PromptPersona/releases/latest">releases</a> · <a href="https://github.com/luoyuda123/PromptPersona/issues">issues</a></p>
-    <p style="margin:0" lang="zh">中文简介：答完 12 个问题，生成一份可反复使用的 AI 人设与系统提示词；纯本地、零第三方依赖、支持 10 种界面语言（含阿拉伯语 RTL）。1.1 起记录每次调用的耗时与 token，画像可导出为单个 .personapack 文件，并支持编程/写作/分析/教学任务适配；1.2 起提供无界面命令行 <code>python -m app.cli</code>（prompt / pack / diff / history）；1.3 起加入长期记忆（memory.json，可打标签、置顶，随画像包导出）与画像完整度提示。</p>
+    <p style="margin:0" lang="zh">中文简介：答完 12 个问题，生成一份可反复使用的 AI 人设与系统提示词；纯本地、零第三方依赖、支持 10 种界面语言（含阿拉伯语 RTL）。1.1 起记录每次调用的耗时与 token，画像可导出为单个 .personapack 文件，并支持编程/写作/分析/教学任务适配；1.2 起提供无界面命令行 <code>python -m app.cli</code>（prompt / pack / diff / history）；1.3 起加入长期记忆（memory.json，可打标签、置顶，随画像包导出）与画像完整度提示；1.4 起加入提示词字数预算（对照 ChatGPT 自定义指令上限 1,500 / 5,000 字符，结果窗口显示字数并可一键精简，命令行新增 <code>--format chatgpt</code> 两栏导出与 <code>check</code> 体检命令）。</p>
   </div>
 </footer>
 </body>
